@@ -16,7 +16,7 @@ import sys
 from . import doctor as doctor_mod
 from . import tasks as tasks_mod
 from .canonical import canonical_json
-from .events import Event, EventStore
+from .events import Event, EventStore, open_db
 from .executor import new_id, now
 
 
@@ -25,11 +25,7 @@ def db_path() -> str:
 
 
 def connect() -> sqlite3.Connection:
-    path = db_path()
-    os.makedirs(os.path.dirname(os.path.abspath(path)) or ".", exist_ok=True)
-    conn = sqlite3.connect(path)
-    conn.execute("PRAGMA busy_timeout=5000")
-    return conn
+    return open_db(db_path())
 
 
 def kill_flag_path() -> str:

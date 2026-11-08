@@ -20,6 +20,7 @@ debug inspector the same mechanism instead of four.
 
 from __future__ import annotations
 
+import os
 import sqlite3
 from collections.abc import Mapping
 from dataclasses import dataclass
@@ -28,6 +29,38 @@ from typing import Any
 from .canonical import canonical_json, sha256_hex
 
 GENESIS_HASH = "0" * 64
+
+# Runtime policy for every connection VICTUS opens. These live in one place so
+# a diagnostic tool cannot accidentally inspect a database with different
+# settings than the application uses — which is exactly how `victus doctor`
+# once reported a fresh install as broken (WAL off, because doctor itself had
+# created the file in rollback-journal mode).
+RUNTIME_PRAGMAS: tuple[str, ...] = (
+    "PRAGMA journal_mode=WAL",
+    "PRAGMA busy_timeout=5000",
+    "PRAGMA synchronous=NORMAL",
+    "PRAGMA foreign_keys=ON",
+)
+
+
+def apply_pragmas(conn: sqlite3.Connection) -> None:
+    for pragma in RUNTIME_PRAGMAS:
+        conn.execute(pragma)
+
+
+def open_db(path: str) -> sqlite3.Connection:
+    """Open the VICTUS database with production settings.
+
+    The only supported way to open the database. `cli`, `doctor` and the future
+    IPC server all go through here; anything that calls `sqlite3.connect`
+    directly will report a different `journal_mode` and mislead diagnostics.
+    """
+    parent = os.path.dirname(os.path.abspath(path))
+    if parent:
+        os.makedirs(parent, exist_ok=True)
+    conn = sqlite3.connect(path)
+    apply_pragmas(conn)
+    return conn
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS events (
@@ -92,13 +125,11 @@ class EventStore:
 
     def __init__(self, conn: sqlite3.Connection) -> None:
         self._conn = conn
-        self._conn.executescript(SCHEMA)
         # WAL is the correct mode for one-writer/many-reader. It does not give
         # us total order by itself — the single append path below does.
-        self._conn.execute("PRAGMA journal_mode=WAL")
-        self._conn.execute("PRAGMA synchronous=NORMAL")
-        self._conn.execute("PRAGMA foreign_keys=ON")
-        self._conn.commit()
+        apply_pragmas(conn)
+        conn.executescript(SCHEMA)
+        conn.commit()
 
     # ---------------------------------------------------------------- append
     def append(

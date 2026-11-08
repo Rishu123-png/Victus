@@ -9,11 +9,10 @@ from __future__ import annotations
 
 import os
 import shutil
-import sqlite3
 import time
 from dataclasses import dataclass
 
-from .events import ChainIntegrityError, EventStore
+from .events import ChainIntegrityError, EventStore, open_db
 
 
 @dataclass(frozen=True, slots=True)
@@ -55,7 +54,7 @@ def _check_db(path: str) -> Check:
     parent = os.path.dirname(os.path.abspath(path)) or "."
     try:
         os.makedirs(parent, exist_ok=True)
-        with sqlite3.connect(path) as c:
+        with open_db(path) as c:
             c.execute("SELECT 1")
     except Exception as exc:  # noqa: BLE001 — a doctor check must never crash the doctor
         return Check("database", False, f"{path}: {exc}",
@@ -65,18 +64,18 @@ def _check_db(path: str) -> Check:
 
 def _check_wal(path: str) -> Check:
     try:
-        with sqlite3.connect(path) as c:
+        with open_db(path) as c:
             mode = c.execute("PRAGMA journal_mode").fetchone()[0]
     except Exception as exc:  # noqa: BLE001 — a doctor check must never crash the doctor
         return Check("wal", False, str(exc), "database unreachable")
     ok = str(mode).lower() == "wal"
     return Check("wal", ok, f"journal_mode={mode}",
-                 "" if ok else "EventStore() sets WAL on init; reopen the core")
+                 "" if ok else "open the database via victus.events.open_db")
 
 
 def _check_chain(path: str) -> Check:
     try:
-        with sqlite3.connect(path) as c:
+        with open_db(path) as c:
             EventStore(c).verify_chain()
     except ChainIntegrityError as exc:
         return Check("audit-chain", False, str(exc),

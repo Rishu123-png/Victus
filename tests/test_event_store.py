@@ -69,3 +69,28 @@ def test_canonical_payload_is_stable_regardless_of_key_order(store: EventStore,
                  payload={"b": 2, "a": 1})
     raw = conn.execute("SELECT payload FROM events WHERE id='ev1'").fetchone()[0]
     assert raw == '{"a":1,"b":2}'
+
+
+def test_open_db_on_a_fresh_path_produces_a_wal_database(tmp_path) -> None:
+    """Regression: `victus doctor` once created the file in rollback mode,
+    then failed its own WAL check on a clean install. One connection path."""
+    from victus.events import open_db
+
+    path = str(tmp_path / "nested" / "victus.db")
+    conn = open_db(path)
+    try:
+        mode = conn.execute("PRAGMA journal_mode").fetchone()[0]
+        assert str(mode).lower() == "wal"
+        busy = conn.execute("PRAGMA busy_timeout").fetchone()[0]
+        assert busy == 5000
+    finally:
+        conn.close()
+
+
+def test_doctor_passes_on_a_clean_install(tmp_path) -> None:
+    """The doctor must be green on the state a new user actually has."""
+    from victus import doctor
+
+    checks = doctor.run(str(tmp_path / "data" / "victus.db"))
+    failing = [c.name for c in checks if not c.ok]
+    assert failing == [], f"doctor failed on a clean install: {failing}"
