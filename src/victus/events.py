@@ -62,6 +62,7 @@ def open_db(path: str) -> sqlite3.Connection:
     apply_pragmas(conn)
     return conn
 
+
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS events (
     seq         INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -102,7 +103,15 @@ class Event:
 
 
 def _hash_of(
-    *, seq: int, id: str, type: str, at: str, actor: str, task_id: str | None, payload: Mapping[str, Any], prev_hash: str
+    *,
+    seq: int,
+    id: str,
+    type: str,
+    at: str,
+    actor: str,
+    task_id: str | None,
+    payload: Mapping[str, Any],
+    prev_hash: str,
 ) -> str:
     return sha256_hex(
         prev_hash
@@ -150,8 +159,14 @@ class EventStore:
         prev_hash = row[1] if row else GENESIS_HASH
         pl = dict(payload or {})
         digest = _hash_of(
-            seq=seq, id=id, type=type, at=at, actor=actor,
-            task_id=task_id, payload=pl, prev_hash=prev_hash,
+            seq=seq,
+            id=id,
+            type=type,
+            at=at,
+            actor=actor,
+            task_id=task_id,
+            payload=pl,
+            prev_hash=prev_hash,
         )
         cur.execute(
             "INSERT INTO events (seq,id,type,at,actor,task_id,payload,prev_hash,hash)"
@@ -191,14 +206,30 @@ class EventStore:
         prev = GENESIS_HASH
         import json
 
-        for seq, eid, etype, at, actor, task_id, payload, stored_prev, stored_hash in self._conn.execute(
+        for (
+            seq,
+            eid,
+            etype,
+            at,
+            actor,
+            task_id,
+            payload,
+            stored_prev,
+            stored_hash,
+        ) in self._conn.execute(
             "SELECT seq,id,type,at,actor,task_id,payload,prev_hash,hash FROM events ORDER BY seq ASC"
         ):
             if stored_prev != prev:
                 raise ChainIntegrityError(f"broken link at seq {seq}")
             expect = _hash_of(
-                seq=seq, id=eid, type=etype, at=at, actor=actor,
-                task_id=task_id, payload=json.loads(payload), prev_hash=prev,
+                seq=seq,
+                id=eid,
+                type=etype,
+                at=at,
+                actor=actor,
+                task_id=task_id,
+                payload=json.loads(payload),
+                prev_hash=prev,
             )
             if stored_hash != expect:
                 raise ChainIntegrityError(f"tampered event at seq {seq}")

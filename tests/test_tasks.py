@@ -20,17 +20,20 @@ PLAN = [
 
 
 def test_fold_reaches_completed_state() -> None:
-    state = fold("t1", [
-        ev(1, "task.created", {"instruction": "make a reel"}),
-        ev(2, "plan.proposed", {"steps": PLAN}),
-        ev(3, "step.started", {"step_id": "s1"}),
-        ev(4, "step.completed", {"step_id": "s1"}),
-        ev(5, "step.started", {"step_id": "s2"}),
-        ev(6, "step.completed", {"step_id": "s2"}),
-        ev(7, "step.started", {"step_id": "s3"}),
-        ev(8, "step.completed", {"step_id": "s3"}),
-        ev(9, "task.completed", {}),
-    ])
+    state = fold(
+        "t1",
+        [
+            ev(1, "task.created", {"instruction": "make a reel"}),
+            ev(2, "plan.proposed", {"steps": PLAN}),
+            ev(3, "step.started", {"step_id": "s1"}),
+            ev(4, "step.completed", {"step_id": "s1"}),
+            ev(5, "step.started", {"step_id": "s2"}),
+            ev(6, "step.completed", {"step_id": "s2"}),
+            ev(7, "step.started", {"step_id": "s3"}),
+            ev(8, "step.completed", {"step_id": "s3"}),
+            ev(9, "task.completed", {}),
+        ],
+    )
     assert state.status is TaskStatus.COMPLETED
     assert state.completed == {"s1", "s2", "s3"}
     assert state.resume_point() is None
@@ -38,14 +41,17 @@ def test_fold_reaches_completed_state() -> None:
 
 def test_crash_mid_task_resumes_at_next_unfinished_step() -> None:
     """The laptop lost power after step 2 confirmed. Step 3 must run next."""
-    state = fold("t1", [
-        ev(1, "task.created", {"instruction": "x"}),
-        ev(2, "plan.proposed", {"steps": PLAN}),
-        ev(3, "step.started", {"step_id": "s1"}),
-        ev(4, "step.completed", {"step_id": "s1"}),
-        ev(5, "step.started", {"step_id": "s2"}),
-        ev(6, "step.completed", {"step_id": "s2"}),
-    ])
+    state = fold(
+        "t1",
+        [
+            ev(1, "task.created", {"instruction": "x"}),
+            ev(2, "plan.proposed", {"steps": PLAN}),
+            ev(3, "step.started", {"step_id": "s1"}),
+            ev(4, "step.completed", {"step_id": "s1"}),
+            ev(5, "step.started", {"step_id": "s2"}),
+            ev(6, "step.completed", {"step_id": "s2"}),
+        ],
+    )
     assert state.resume_point() is not None
     assert state.resume_point().id == "s3"
     assert state.uncertain_steps() == []
@@ -53,46 +59,58 @@ def test_crash_mid_task_resumes_at_next_unfinished_step() -> None:
 
 def test_non_idempotent_step_without_marker_is_reported_uncertain() -> None:
     """An upload that started but never confirmed must never be retried blindly."""
-    state = fold("t1", [
-        ev(1, "task.created", {}),
-        ev(2, "plan.proposed", {"steps": PLAN}),
-        ev(3, "step.completed", {"step_id": "s1"}),
-        ev(4, "step.completed", {"step_id": "s2"}),
-        ev(5, "step.started", {"step_id": "s3"}),
-    ])
+    state = fold(
+        "t1",
+        [
+            ev(1, "task.created", {}),
+            ev(2, "plan.proposed", {"steps": PLAN}),
+            ev(3, "step.completed", {"step_id": "s1"}),
+            ev(4, "step.completed", {"step_id": "s2"}),
+            ev(5, "step.started", {"step_id": "s3"}),
+        ],
+    )
     assert [s.id for s in state.uncertain_steps()] == ["s3"]
 
 
 def test_awaiting_approval_blocks_progress() -> None:
-    state = fold("t1", [
-        ev(1, "task.created", {}),
-        ev(2, "plan.proposed", {"steps": PLAN}),
-        ev(3, "step.completed", {"step_id": "s1"}),
-        ev(4, "step.completed", {"step_id": "s2"}),
-        ev(5, "approval.requested", {"step_id": "s3", "capability": "media.render"}),
-    ])
+    state = fold(
+        "t1",
+        [
+            ev(1, "task.created", {}),
+            ev(2, "plan.proposed", {"steps": PLAN}),
+            ev(3, "step.completed", {"step_id": "s1"}),
+            ev(4, "step.completed", {"step_id": "s2"}),
+            ev(5, "approval.requested", {"step_id": "s3", "capability": "media.render"}),
+        ],
+    )
     assert state.status is TaskStatus.AWAITING_APPROVAL
     assert state.resume_point() is None, "executor must not skip past a pending approval"
 
-    granted = fold("t1", [
-        ev(1, "task.created", {}),
-        ev(2, "plan.proposed", {"steps": PLAN}),
-        ev(3, "step.completed", {"step_id": "s1"}),
-        ev(4, "step.completed", {"step_id": "s2"}),
-        ev(5, "approval.requested", {"step_id": "s3"}),
-        ev(6, "approval.granted", {"step_id": "s3"}),
-    ])
+    granted = fold(
+        "t1",
+        [
+            ev(1, "task.created", {}),
+            ev(2, "plan.proposed", {"steps": PLAN}),
+            ev(3, "step.completed", {"step_id": "s1"}),
+            ev(4, "step.completed", {"step_id": "s2"}),
+            ev(5, "approval.requested", {"step_id": "s3"}),
+            ev(6, "approval.granted", {"step_id": "s3"}),
+        ],
+    )
     assert granted.status is TaskStatus.RUNNING
     assert granted.resume_point() is not None
 
 
 def test_rejection_cancels_the_task() -> None:
-    state = fold("t1", [
-        ev(1, "task.created", {}),
-        ev(2, "plan.proposed", {"steps": PLAN}),
-        ev(3, "approval.requested", {"step_id": "s1"}),
-        ev(4, "approval.rejected", {"step_id": "s1", "reason": "not now"}),
-    ])
+    state = fold(
+        "t1",
+        [
+            ev(1, "task.created", {}),
+            ev(2, "plan.proposed", {"steps": PLAN}),
+            ev(3, "approval.requested", {"step_id": "s1"}),
+            ev(4, "approval.rejected", {"step_id": "s1", "reason": "not now"}),
+        ],
+    )
     assert state.status is TaskStatus.CANCELLED
     assert state.terminal
 

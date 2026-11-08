@@ -21,23 +21,34 @@ def demo_registry() -> list[Capability]:
     """Capabilities from the Phase 0/1 slices only — no speculative tools."""
     return [
         # --- Research Lab (read-only, safe)
-        Capability("research.fetch", Effect.PURE, _TEXT_VOICE,
-                   resources=("https://",), reversible_note="network read"),
+        Capability(
+            "research.fetch",
+            Effect.PURE,
+            _TEXT_VOICE,
+            resources=("https://",),
+            reversible_note="network read",
+        ),
         Capability("research.summarise", Effect.PURE, _TEXT_VOICE),
         # --- Media Studio (local, reversible)
-        Capability("media.render", Effect.REVERSIBLE, _TEXT_REMOTE,
-                   resources=("~/VICTUS/exports/",)),
-        Capability("media.subtitle", Effect.REVERSIBLE, _TEXT_REMOTE,
-                   resources=("~/VICTUS/exports/",)),
+        Capability(
+            "media.render", Effect.REVERSIBLE, _TEXT_REMOTE, resources=("~/VICTUS/exports/",)
+        ),
+        Capability(
+            "media.subtitle", Effect.REVERSIBLE, _TEXT_REMOTE, resources=("~/VICTUS/exports/",)
+        ),
         # --- Social Studio (external, irreversible)
-        Capability("social.publish", Effect.IRREVERSIBLE, _TEXT_REMOTE,
-                   resources=("instagram:axonix", "youtube:axonix")),
+        Capability(
+            "social.publish",
+            Effect.IRREVERSIBLE,
+            _TEXT_REMOTE,
+            resources=("instagram:axonix", "youtube:axonix"),
+        ),
         # --- PC Workspace
         Capability("file.search", Effect.PURE, _TEXT_VOICE),
-        Capability("file.move", Effect.REVERSIBLE, _TEXT_ONLY,
-                   resources=("~/VICTUS/workspace/",)),
-        Capability("file.delete", Effect.IRREVERSIBLE, _TEXT_ONLY,
-                   resources=("~/VICTUS/workspace/",)),
+        Capability("file.move", Effect.REVERSIBLE, _TEXT_ONLY, resources=("~/VICTUS/workspace/",)),
+        Capability(
+            "file.delete", Effect.IRREVERSIBLE, _TEXT_ONLY, resources=("~/VICTUS/workspace/",)
+        ),
         # --- Automation
         Capability("automation.schedule", Effect.REVERSIBLE, _TEXT_REMOTE),
     ]

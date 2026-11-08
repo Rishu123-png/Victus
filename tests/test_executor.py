@@ -21,9 +21,12 @@ def make_executor(store: EventStore, **kw) -> Executor:
         lambda step: {"pages": 3},
     )
     ex.register(
-        Capability("media.render", Effect.REVERSIBLE,
-                   frozenset({Channel.TEXT, Channel.REMOTE}),
-                   resources=("~/VICTUS/exports/",)),
+        Capability(
+            "media.render",
+            Effect.REVERSIBLE,
+            frozenset({Channel.TEXT, Channel.REMOTE}),
+            resources=("~/VICTUS/exports/",),
+        ),
         lambda step: {"file": "reel.mp4"},
     )
     return ex
@@ -31,14 +34,33 @@ def make_executor(store: EventStore, **kw) -> Executor:
 
 def make_task(store: EventStore, ex: Executor, steps: tuple[tasks.Step, ...]) -> tasks.TaskState:
     tid = new_id("task")
-    store.append(id=new_id("ev"), type="task.created", at=now(), actor="cli",
-                 task_id=tid, payload={"instruction": "make a reel", "origin": "text"})
-    store.append(id=new_id("ev"), type="plan.proposed", at=now(), actor="cli",
-                 task_id=tid, payload={"steps": [
-                     {"id": s.id, "capability": s.capability, "resource": s.resource,
-                      "depends_on": list(s.depends_on), "idempotent": s.idempotent}
-                     for s in steps
-                 ]})
+    store.append(
+        id=new_id("ev"),
+        type="task.created",
+        at=now(),
+        actor="cli",
+        task_id=tid,
+        payload={"instruction": "make a reel", "origin": "text"},
+    )
+    store.append(
+        id=new_id("ev"),
+        type="plan.proposed",
+        at=now(),
+        actor="cli",
+        task_id=tid,
+        payload={
+            "steps": [
+                {
+                    "id": s.id,
+                    "capability": s.capability,
+                    "resource": s.resource,
+                    "depends_on": list(s.depends_on),
+                    "idempotent": s.idempotent,
+                }
+                for s in steps
+            ]
+        },
+    )
     return tasks.fold(tid, store.read(task_id=tid))
 
 
@@ -71,26 +93,28 @@ def test_reversible_step_without_grant_requests_approval(store: EventStore) -> N
 
 
 def test_grant_allows_reversible_step(store: EventStore) -> None:
-    ex = make_executor(store, grants=(
-        Grant("media.render", "~/VICTUS/exports/", Channel.TEXT),
-    ))
+    ex = make_executor(store, grants=(Grant("media.render", "~/VICTUS/exports/", Channel.TEXT),))
     step = tasks.Step("s1", "media.render", resource="~/VICTUS/exports/reel.mp4")
     state = make_task(store, ex, (step,))
     assert ex.run_step(state, step).ok
 
 
 def test_untrusted_taint_forces_approval_even_for_a_granted_capability(store: EventStore) -> None:
-    ex = make_executor(store, grants=(
-        Grant("media.render", "~/VICTUS/exports/", Channel.TEXT),
-    ))
+    ex = make_executor(store, grants=(Grant("media.render", "~/VICTUS/exports/", Channel.TEXT),))
     step = tasks.Step("s1", "media.render", resource="~/VICTUS/exports/reel.mp4")
     state = make_task(store, ex, (step,))
     out = ex.run_step(state, step, tainted=Taint.UNTRUSTED)
     assert out.needs_approval is False  # reversible + taint is allowed by policy
     # ...but an irreversible one is not:
-    ex.register(Capability("social.publish", Effect.IRREVERSIBLE,
-                           frozenset({Channel.TEXT}), resources=("instagram:axonix",)),
-                lambda step: {"url": "https://instagram.com/p/x"})
+    ex.register(
+        Capability(
+            "social.publish",
+            Effect.IRREVERSIBLE,
+            frozenset({Channel.TEXT}),
+            resources=("instagram:axonix",),
+        ),
+        lambda step: {"url": "https://instagram.com/p/x"},
+    )
     publish = tasks.Step("s2", "social.publish", resource="instagram:axonix")
     blocked = ex.run_step(state, publish, tainted=Taint.UNTRUSTED)
     assert blocked.needs_approval
@@ -125,8 +149,10 @@ def test_missing_capability_is_a_clear_error_not_a_crash(store: EventStore) -> N
 
 def test_handler_exception_is_captured_in_the_log(store: EventStore) -> None:
     ex = Executor(store)
-    ex.register(Capability("research.fetch", Effect.PURE, frozenset(kernel.Channel)),
-                lambda step: (_ for _ in ()).throw(RuntimeError("network down")))
+    ex.register(
+        Capability("research.fetch", Effect.PURE, frozenset(kernel.Channel)),
+        lambda step: (_ for _ in ()).throw(RuntimeError("network down")),
+    )
     step = tasks.Step("s1", "research.fetch")
     state = make_task(store, ex, (step,))
     out = ex.run_step(state, step)
@@ -147,5 +173,6 @@ def test_kill_switch_stops_execution(store: EventStore) -> None:
 def test_duplicate_registration_is_rejected(store: EventStore) -> None:
     ex = make_executor(store)
     with pytest.raises(ValueError, match="already registered"):
-        ex.register(Capability("research.fetch", Effect.PURE, frozenset(kernel.Channel)),
-                    lambda step: {})
+        ex.register(
+            Capability("research.fetch", Effect.PURE, frozenset(kernel.Channel)), lambda step: {}
+        )

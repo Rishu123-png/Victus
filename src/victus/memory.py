@@ -92,9 +92,18 @@ class Memory:
         self._c.commit()
 
     # ------------------------------------------------------------- write side
-    def observe(self, *, id: str, at: str, kind: str, text: str,
-                source: str, trust: str = "trusted", task_id: str | None = None,
-                vec: Sequence[float] | None = None) -> None:
+    def observe(
+        self,
+        *,
+        id: str,
+        at: str,
+        kind: str,
+        text: str,
+        source: str,
+        trust: str = "trusted",
+        task_id: str | None = None,
+        vec: Sequence[float] | None = None,
+    ) -> None:
         cur = self._c.cursor()
         cur.execute(
             "INSERT INTO observations (id,at,kind,text,source,trust,task_id)"
@@ -113,9 +122,18 @@ class Memory:
             )
         self._c.commit()
 
-    def assert_fact(self, *, id: str, subject: str, statement: str, confidence: float,
-                    source: str, created_at: str, supersedes: str | None = None,
-                    vec: Sequence[float] | None = None) -> None:
+    def assert_fact(
+        self,
+        *,
+        id: str,
+        subject: str,
+        statement: str,
+        confidence: float,
+        source: str,
+        created_at: str,
+        supersedes: str | None = None,
+        vec: Sequence[float] | None = None,
+    ) -> None:
         """Assert a fact. Superseding never deletes: history stays auditable."""
         cur = self._c.cursor()
         if supersedes:
@@ -125,12 +143,14 @@ class Memory:
             " VALUES (?,?,?,?,?,?,?)",
             (id, subject, statement, confidence, source, supersedes, created_at),
         )
-        cur.execute("INSERT INTO facts_fts (rowid, statement)"
-                    " VALUES (last_insert_rowid(), ?)", (statement,))
+        cur.execute(
+            "INSERT INTO facts_fts (rowid, statement) VALUES (last_insert_rowid(), ?)", (statement,)
+        )
         if vec is not None:
             cur.execute(
                 "INSERT OR REPLACE INTO vectors (owner_kind,owner_id,dim,vec)"
-                " VALUES ('fact',?,?,?)", (id, len(vec), _pack(vec)),
+                " VALUES ('fact',?,?,?)",
+                (id, len(vec), _pack(vec)),
             )
         self._c.commit()
 
@@ -140,8 +160,14 @@ class Memory:
         self._c.commit()
 
     # -------------------------------------------------------------- read side
-    def search(self, query: str, *, query_vec: Sequence[float] | None = None,
-               limit: int = 10, recency_boost: float = 0.2) -> list[Hit]:
+    def search(
+        self,
+        query: str,
+        *,
+        query_vec: Sequence[float] | None = None,
+        limit: int = 10,
+        recency_boost: float = 0.2,
+    ) -> list[Hit]:
         """Hybrid search: BM25 + vector + recency, fused by weighted sum.
 
         Weights are deliberately explicit and tunable in one place — retrieval
@@ -175,7 +201,8 @@ class Memory:
                 prev = hits.get(key)
                 fused = 0.7 * sim + (0.3 * prev.score if prev else 0.0)
                 hits[key] = Hit(
-                    owner_kind, owner_id,
+                    owner_kind,
+                    owner_id,
                     prev.text if prev else _text_of(self._c, owner_kind, owner_id),
                     prev.source if prev else "",
                     fused,

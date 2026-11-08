@@ -57,8 +57,9 @@ def _check_db(path: str) -> Check:
         with open_db(path) as c:
             c.execute("SELECT 1")
     except Exception as exc:  # noqa: BLE001 — a doctor check must never crash the doctor
-        return Check("database", False, f"{path}: {exc}",
-                     "check VICTUS_DB_PATH and directory permissions")
+        return Check(
+            "database", False, f"{path}: {exc}", "check VICTUS_DB_PATH and directory permissions"
+        )
     return Check("database", True, f"{path} reachable")
 
 
@@ -69,8 +70,12 @@ def _check_wal(path: str) -> Check:
     except Exception as exc:  # noqa: BLE001 — a doctor check must never crash the doctor
         return Check("wal", False, str(exc), "database unreachable")
     ok = str(mode).lower() == "wal"
-    return Check("wal", ok, f"journal_mode={mode}",
-                 "" if ok else "open the database via victus.events.open_db")
+    return Check(
+        "wal",
+        ok,
+        f"journal_mode={mode}",
+        "" if ok else "open the database via victus.events.open_db",
+    )
 
 
 def _check_chain(path: str) -> Check:
@@ -78,8 +83,9 @@ def _check_chain(path: str) -> Check:
         with open_db(path) as c:
             EventStore(c).verify_chain()
     except ChainIntegrityError as exc:
-        return Check("audit-chain", False, str(exc),
-                     "STOP: do not trust local state; restore from backup")
+        return Check(
+            "audit-chain", False, str(exc), "STOP: do not trust local state; restore from backup"
+        )
     except Exception as exc:  # noqa: BLE001 — a doctor check must never crash the doctor
         return Check("audit-chain", False, str(exc), "database unreachable")
     return Check("audit-chain", True, "hash chain verifies")
@@ -92,35 +98,52 @@ def _check_disk(path: str) -> Check:
         return Check("disk", False, str(exc))
     free_gb = usage.free / 1e9
     ok = free_gb > 5.0
-    return Check("disk", ok, f"{free_gb:.1f} GB free",
-                 "" if ok else "Media Studio needs headroom; prune exports/cache")
+    return Check(
+        "disk",
+        ok,
+        f"{free_gb:.1f} GB free",
+        "" if ok else "Media Studio needs headroom; prune exports/cache",
+    )
 
 
 def _check_clock() -> Check:
     skew = abs(time.time() - time.time())
     aware = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
     ok = aware.endswith("Z") and skew < 1
-    return Check("clock", ok, f"utc={aware}",
-                 "" if ok else "ensure all timestamps are UTC ISO-8601")
+    return Check(
+        "clock", ok, f"utc={aware}", "" if ok else "ensure all timestamps are UTC ISO-8601"
+    )
 
 
 def _check_models(models: dict[str, str]) -> Check:
     if not models:
         return Check("models", True, "no external models configured (offline core)")
-    retired = {"llama-3.3-70b-versatile", "llama-3.1-8b-instant",
-               "qwen/qwen3.6-27b", "meta-llama/llama-4-maverick-17b-128e-instruct"}
+    retired = {
+        "llama-3.3-70b-versatile",
+        "llama-3.1-8b-instant",
+        "qwen/qwen3.6-27b",
+        "meta-llama/llama-4-maverick-17b-128e-instruct",
+    }
     bad = [m for m in models.values() if m in retired]
     if bad:
-        return Check("models", False, f"retired ids configured: {', '.join(bad)}",
-                     "update config/models.toml — these return errors at the provider")
+        return Check(
+            "models",
+            False,
+            f"retired ids configured: {', '.join(bad)}",
+            "update config/models.toml — these return errors at the provider",
+        )
     return Check("models", True, f"{len(models)} profiles configured")
 
 
 def _check_kill(path: str) -> Check:
     flag = os.path.join(os.path.dirname(os.path.abspath(path)), "KILL")
     if os.path.exists(flag):
-        return Check("kill-switch", False, "global stop control is ENGAGED",
-                     "run: victus resume  (or delete the KILL file)")
+        return Check(
+            "kill-switch",
+            False,
+            "global stop control is ENGAGED",
+            "run: victus resume  (or delete the KILL file)",
+        )
     return Check("kill-switch", True, "not engaged")
 
 

@@ -65,23 +65,43 @@ class ModelProfile:
     vision: bool = False
     cost_per_mtok_in: float = 0.0
     cost_per_mtok_out: float = 0.0
-    latency: str = "fast"          # fast | normal | slow
+    latency: str = "fast"  # fast | normal | slow
     notes: str = ""
 
 
 # Default catalogue. Mirrors config/models.toml; kept in sync by `victus doctor`,
 # which probes each id against the provider and warns on retirement.
 DEFAULT_CATALOGUE: tuple[ModelProfile, ...] = (
-    ModelProfile("openai/gpt-oss-20b", "groq", 131_072, True, True,
-                 latency="fast", notes="routing, classification, cheap work"),
-    ModelProfile("openai/gpt-oss-120b", "groq", 131_072, True, True,
-                 latency="normal", notes="planning, research synthesis"),
+    ModelProfile(
+        "openai/gpt-oss-20b",
+        "groq",
+        131_072,
+        True,
+        True,
+        latency="fast",
+        notes="routing, classification, cheap work",
+    ),
+    ModelProfile(
+        "openai/gpt-oss-120b",
+        "groq",
+        131_072,
+        True,
+        True,
+        latency="normal",
+        notes="planning, research synthesis",
+    ),
 )
 
 
 class Provider(Protocol):
-    def complete(self, *, model: str, messages: Sequence[Mapping[str, str]],
-                 max_tokens: int, temperature: float) -> dict[str, Any]: ...
+    def complete(
+        self,
+        *,
+        model: str,
+        messages: Sequence[Mapping[str, str]],
+        max_tokens: int,
+        temperature: float,
+    ) -> dict[str, Any]: ...
 
 
 class FakeProvider:
@@ -91,14 +111,21 @@ class FakeProvider:
     insertion order that appears wins, so put specific keys before generic ones.
     """
 
-    def __init__(self, scripted: Mapping[str, str] | None = None,
-                 default: str = '{"ok": true}') -> None:
+    def __init__(
+        self, scripted: Mapping[str, str] | None = None, default: str = '{"ok": true}'
+    ) -> None:
         self._scripted = dict(scripted or {})
         self._default = default
         self.calls: list[dict[str, Any]] = []
 
-    def complete(self, *, model: str, messages: Sequence[Mapping[str, str]],
-                 max_tokens: int, temperature: float) -> dict[str, Any]:
+    def complete(
+        self,
+        *,
+        model: str,
+        messages: Sequence[Mapping[str, str]],
+        max_tokens: int,
+        temperature: float,
+    ) -> dict[str, Any]:
         self.calls.append({"model": model, "messages": list(messages)})
         blob = "\n".join(m["content"] for m in messages)
         key = next((k for k in self._scripted if k in blob), None)
@@ -120,16 +147,26 @@ class GroqProvider:
         self._key = api_key
         self._timeout = timeout
 
-    def complete(self, *, model: str, messages: Sequence[Mapping[str, str]],
-                 max_tokens: int, temperature: float) -> dict[str, Any]:
-        body = json.dumps({
-            "model": model, "messages": list(messages),
-            "max_tokens": max_tokens, "temperature": temperature,
-        }).encode()
+    def complete(
+        self,
+        *,
+        model: str,
+        messages: Sequence[Mapping[str, str]],
+        max_tokens: int,
+        temperature: float,
+    ) -> dict[str, Any]:
+        body = json.dumps(
+            {
+                "model": model,
+                "messages": list(messages),
+                "max_tokens": max_tokens,
+                "temperature": temperature,
+            }
+        ).encode()
         req = urllib.request.Request(
-            self.ENDPOINT, data=body,
-            headers={"Authorization": f"Bearer {self._key}",
-                     "Content-Type": "application/json"},
+            self.ENDPOINT,
+            data=body,
+            headers={"Authorization": f"Bearer {self._key}", "Content-Type": "application/json"},
             method="POST",
         )
         try:
@@ -168,8 +205,9 @@ class Cassettes:
             raise GatewayError("cassette miss in replay mode — record it first")
         return hit
 
-    def save(self, model: str, messages: Sequence[Mapping[str, str]],
-             response: Mapping[str, Any]) -> None:
+    def save(
+        self, model: str, messages: Sequence[Mapping[str, str]], response: Mapping[str, Any]
+    ) -> None:
         if not self.path:
             return
         self.data[self._key(model, messages)] = dict(response)
@@ -192,8 +230,7 @@ class Budget:
             self.day, self.tokens_used = today, 0
         if self.tokens_used + tokens > self.tokens_allowed:
             raise BudgetExceeded(
-                f"daily budget of {self.tokens_allowed} tokens exhausted "
-                f"({self.tokens_used} used)"
+                f"daily budget of {self.tokens_allowed} tokens exhausted ({self.tokens_used} used)"
             )
         self.tokens_used += tokens
 
@@ -218,23 +255,38 @@ class Gateway:
             "models without warning; update config/models.toml and run: victus doctor"
         )
 
-    def choose(self, *, need_tools: bool = False, need_json: bool = False,
-               need_vision: bool = False, min_context: int = 0,
-               latency: str | None = None) -> ModelProfile:
+    def choose(
+        self,
+        *,
+        need_tools: bool = False,
+        need_json: bool = False,
+        need_vision: bool = False,
+        min_context: int = 0,
+        latency: str | None = None,
+    ) -> ModelProfile:
         """Route by *requirement*, not by hardcoded role."""
         candidates = [
-            p for p in self.catalogue
-            if (p.tools or not need_tools) and (p.json_mode or not need_json)
-            and (p.vision or not need_vision) and p.context >= min_context
+            p
+            for p in self.catalogue
+            if (p.tools or not need_tools)
+            and (p.json_mode or not need_json)
+            and (p.vision or not need_vision)
+            and p.context >= min_context
             and (latency is None or p.latency == latency)
         ]
         if not candidates:
             raise ModelUnavailable("no profile satisfies the requested requirements")
         return min(candidates, key=lambda p: p.cost_per_mtok_in + p.cost_per_mtok_out)
 
-    def complete(self, *, model: str, messages: Sequence[Mapping[str, str]],
-                 department: str, max_tokens: int = 1024,
-                 temperature: float = 0.2) -> dict[str, Any]:
+    def complete(
+        self,
+        *,
+        model: str,
+        messages: Sequence[Mapping[str, str]],
+        department: str,
+        max_tokens: int = 1024,
+        temperature: float = 0.2,
+    ) -> dict[str, Any]:
         if self.kill_switch():
             raise Killed("global stop control engaged")
 
@@ -243,7 +295,9 @@ class Gateway:
             return replay
 
         response = self.provider.complete(
-            model=model, messages=messages, max_tokens=max_tokens,
+            model=model,
+            messages=messages,
+            max_tokens=max_tokens,
             temperature=temperature,
         )
         self.cassettes.save(model, messages, response)
@@ -252,16 +306,20 @@ class Gateway:
         tokens = int(usage.get("prompt_tokens", 0)) + int(usage.get("completion_tokens", 0))
         # Departments get a default ceiling so a runaway automation loop cannot
         # silently burn a day's quota. Override per department in config.
-        budget = self.budgets.setdefault(
-            department, Budget(tokens_allowed=1_000_000)
-        )
+        budget = self.budgets.setdefault(department, Budget(tokens_allowed=1_000_000))
         budget.charge(tokens, self.clock())
         return response
 
     # --------------------------------------------------------- structured out
-    def structured(self, *, model: str, messages: Sequence[Mapping[str, str]],
-                   department: str, validate: Callable[[Any], Any],
-                   attempts: int = 2) -> Any:
+    def structured(
+        self,
+        *,
+        model: str,
+        messages: Sequence[Mapping[str, str]],
+        department: str,
+        validate: Callable[[Any], Any],
+        attempts: int = 2,
+    ) -> Any:
         """Call and *validate*. A bounded repair loop, never an unbounded one."""
         last: Exception | None = None
         convo = list(messages)
@@ -272,10 +330,15 @@ class Gateway:
                 return validate(parse_json_object(text))
             except (ValueError, SchemaViolation) as exc:
                 last = exc
-                convo = [*convo, {"role": "assistant", "content": text},
-                         {"role": "user", "content":
-                          f"Invalid. Return ONLY a JSON object matching the schema. "
-                          f"Error: {exc}"}]
+                convo = [
+                    *convo,
+                    {"role": "assistant", "content": text},
+                    {
+                        "role": "user",
+                        "content": f"Invalid. Return ONLY a JSON object matching the schema. "
+                        f"Error: {exc}",
+                    },
+                ]
         raise SchemaViolation(f"model output invalid after {attempts} attempts: {last}")
 
 

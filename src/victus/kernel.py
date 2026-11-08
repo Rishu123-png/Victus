@@ -37,26 +37,26 @@ from dataclasses import dataclass, field
 class Effect(str, enum.Enum):
     """How much damage a capability can do. Declared by the skill author."""
 
-    PURE = "pure"                # reads/calculates; no external state change
-    REVERSIBLE = "reversible"    # changes state that can be undone (file moved)
+    PURE = "pure"  # reads/calculates; no external state change
+    REVERSIBLE = "reversible"  # changes state that can be undone (file moved)
     IRREVERSIBLE = "irreversible"  # external/destructive (publish, send, delete)
 
 
 class Channel(str, enum.Enum):
     """Instruction provenance. Ordering here is trust ordering."""
 
-    TEXT = "text"                    # typed by the user on a paired device
-    REMOTE = "remote"                # user, from the phone, over the tailnet
-    VOICE = "voice"                  # transcribed speech — advisory only
-    AUTOMATION = "automation"        # scheduled / event-triggered recipe
-    EXTERNAL = "external"            # derived from web content, webhook, API
+    TEXT = "text"  # typed by the user on a paired device
+    REMOTE = "remote"  # user, from the phone, over the tailnet
+    VOICE = "voice"  # transcribed speech — advisory only
+    AUTOMATION = "automation"  # scheduled / event-triggered recipe
+    EXTERNAL = "external"  # derived from web content, webhook, API
 
 
 class Taint(str, enum.Enum):
     """Trustworthiness of content that entered the reasoning context."""
 
-    TRUSTED = "trusted"          # user text, own database, own files
-    UNTRUSTED = "untrusted"      # web pages, third-party API, screenshots
+    TRUSTED = "trusted"  # user text, own database, own files
+    UNTRUSTED = "untrusted"  # web pages, third-party API, screenshots
 
 
 class Decision(str, enum.Enum):
@@ -69,9 +69,9 @@ class Decision(str, enum.Enum):
 class Capability:
     """A single thing VICTUS can do. One record per tool, from a manifest."""
 
-    name: str                      # "file.search", "social.publish"
+    name: str  # "file.search", "social.publish"
     effect: Effect
-    channels: frozenset[Channel]   # channels permitted to invoke it at all
+    channels: frozenset[Channel]  # channels permitted to invoke it at all
     resources: tuple[str, ...] = ("*",)  # path scopes, domains, accounts
     reversible_note: str = ""
 
@@ -91,7 +91,7 @@ class Grant:
     capability: str
     resource: str
     channel: Channel
-    expires_at: str | None = None   # ISO-8601 UTC; None = no expiry
+    expires_at: str | None = None  # ISO-8601 UTC; None = no expiry
     granted_by: str = "user"
 
 
@@ -117,9 +117,7 @@ class Verdict:
 
 # Capabilities that may never be invoked by a low-trust channel, regardless of
 # grants. This table — not a prompt — is what makes "RCE by voice" not a thing.
-_NEVER_FROM_UNTRUSTED_CHANNELS: frozenset[Effect] = frozenset(
-    {Effect.IRREVERSIBLE}
-)
+_NEVER_FROM_UNTRUSTED_CHANNELS: frozenset[Effect] = frozenset({Effect.IRREVERSIBLE})
 
 _LOW_TRUST_CHANNELS: frozenset[Channel] = frozenset(
     {Channel.VOICE, Channel.AUTOMATION, Channel.EXTERNAL}
@@ -140,7 +138,8 @@ def check(req: CheckRequest) -> Verdict:
     # 1. The capability must be reachable from this channel at all.
     if req.channel not in cap.channels:
         return Verdict(
-            Decision.DENY, cap.name,
+            Decision.DENY,
+            cap.name,
             (f"channel '{req.channel.value}' is not permitted for '{cap.name}'",),
         )
 
@@ -148,7 +147,8 @@ def check(req: CheckRequest) -> Verdict:
     #    external effect. This is the anti-prompt-injection rule.
     if cap.effect is Effect.IRREVERSIBLE and req.tainted in _LOW_TRUST_TAINT:
         return Verdict(
-            Decision.REQUIRE_APPROVAL, cap.name,
+            Decision.REQUIRE_APPROVAL,
+            cap.name,
             (
                 "payload derived from untrusted content",
                 "irreversible effect requires a human decision",
@@ -159,7 +159,8 @@ def check(req: CheckRequest) -> Verdict:
     #    even when the content is trusted, because the channel is the risk.
     if cap.effect is Effect.IRREVERSIBLE and req.channel in _LOW_TRUST_CHANNELS:
         return Verdict(
-            Decision.REQUIRE_APPROVAL, cap.name,
+            Decision.REQUIRE_APPROVAL,
+            cap.name,
             (f"irreversible effect from low-trust channel '{req.channel.value}'",),
         )
 
@@ -169,23 +170,32 @@ def check(req: CheckRequest) -> Verdict:
     #    irreversible action gets a fresh lease bound to its exact payload.
     if cap.effect is Effect.IRREVERSIBLE:
         return Verdict(
-            Decision.REQUIRE_APPROVAL, cap.name,
-            ("irreversible effects always require a payload-bound approval lease",
-             "standing grants cannot authorise irreversible effects"),
+            Decision.REQUIRE_APPROVAL,
+            cap.name,
+            (
+                "irreversible effects always require a payload-bound approval lease",
+                "standing grants cannot authorise irreversible effects",
+            ),
         )
 
     # 5. Reversible effects may run under a standing grant scoped to the
     #    capability, resource prefix and channel.
     if cap.effect is Effect.REVERSIBLE:
         covering = [
-            g for g in req.grants
-            if g.capability == cap.name and g.channel is req.channel
-            and (g.resource == "*" or g.resource == req.resource
-                 or req.resource.startswith(g.resource.rstrip("/") + "/"))
+            g
+            for g in req.grants
+            if g.capability == cap.name
+            and g.channel is req.channel
+            and (
+                g.resource == "*"
+                or g.resource == req.resource
+                or req.resource.startswith(g.resource.rstrip("/") + "/")
+            )
         ]
         if not covering:
             return Verdict(
-                Decision.REQUIRE_APPROVAL, cap.name,
+                Decision.REQUIRE_APPROVAL,
+                cap.name,
                 (f"no grant for '{cap.name}' on resource '{req.resource}'",),
             )
         reasons.append("covered by standing grant")

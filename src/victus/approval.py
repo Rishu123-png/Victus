@@ -36,10 +36,10 @@ class Handled(str, enum.Enum):
 class Lease:
     lease_id: str
     proposal_id: str
-    payload_digest: str      # payload_hash() of the exact action
-    nonce: str               # single-use, from a CSPRNG
-    device_id: str           # device that approved
-    expires_at: str          # ISO-8601 UTC
+    payload_digest: str  # payload_hash() of the exact action
+    nonce: str  # single-use, from a CSPRNG
+    device_id: str  # device that approved
+    expires_at: str  # ISO-8601 UTC
     approved_by: str
 
 
@@ -93,8 +93,7 @@ def verify(
 
     if now > lease.expires_at:
         raise ExpiredError(
-            f"lease '{lease_id}' expired at {lease.expires_at} (now {now}); "
-            "re-request approval"
+            f"lease '{lease_id}' expired at {lease.expires_at} (now {now}); re-request approval"
         )
 
     if payload_hash(payload) != lease.payload_digest:

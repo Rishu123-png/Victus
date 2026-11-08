@@ -43,9 +43,14 @@ def cmd_echo(args: argparse.Namespace) -> int:
     """Append a task.created event. Proves the store round-trips."""
     store = EventStore(connect())
     task_id = new_id("task")
-    ev = store.append(id=new_id("ev"), type="task.created", at=now(),
-                      actor="cli", task_id=task_id,
-                      payload={"instruction": args.instruction, "origin": "text"})
+    ev = store.append(
+        id=new_id("ev"),
+        type="task.created",
+        at=now(),
+        actor="cli",
+        task_id=task_id,
+        payload={"instruction": args.instruction, "origin": "text"},
+    )
     print(json.dumps({"task_id": task_id, "seq": ev.seq}, indent=2))
     return 0
 
@@ -59,17 +64,22 @@ def cmd_tasks(args: argparse.Namespace) -> int:
             return 1
         state = tasks_mod.fold(args.task_id, events)
         nxt = state.resume_point()
-        print(json.dumps({
-            "task_id": state.task_id,
-            "status": state.status.value,
-            "instruction": state.instruction,
-            "steps": [s.id for s in state.steps],
-            "completed": sorted(state.completed),
-            "awaiting_approval": sorted(state.awaiting),
-            "uncertain": [s.id for s in state.uncertain_steps()],
-            "next_step": nxt.id if nxt else None,
-            "error": state.error,
-        }, indent=2))
+        print(
+            json.dumps(
+                {
+                    "task_id": state.task_id,
+                    "status": state.status.value,
+                    "instruction": state.instruction,
+                    "steps": [s.id for s in state.steps],
+                    "completed": sorted(state.completed),
+                    "awaiting_approval": sorted(state.awaiting),
+                    "uncertain": [s.id for s in state.uncertain_steps()],
+                    "next_step": nxt.id if nxt else None,
+                    "error": state.error,
+                },
+                indent=2,
+            )
+        )
         return 0
 
     seen: dict[str, list[Event]] = {}
@@ -79,8 +89,14 @@ def cmd_tasks(args: argparse.Namespace) -> int:
     rows = []
     for tid, evs in seen.items():
         st = tasks_mod.fold(tid, evs)
-        rows.append({"task_id": tid, "status": st.status.value,
-                     "instruction": st.instruction[:70], "events": st.events})
+        rows.append(
+            {
+                "task_id": tid,
+                "status": st.status.value,
+                "instruction": st.instruction[:70],
+                "events": st.events,
+            }
+        )
     print(json.dumps(rows, indent=2))
     return 0
 
@@ -144,8 +160,7 @@ def cmd_credentials(args: argparse.Namespace) -> int:
     try:
         import keyring  # optional dependency
     except ImportError:
-        print("keyring is not installed. Install with: uv pip install keyring",
-              file=sys.stderr)
+        print("keyring is not installed. Install with: uv pip install keyring", file=sys.stderr)
         return 1
     import getpass
 
@@ -163,9 +178,7 @@ def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(prog="victus", description="VICTUS Core CLI")
     sub = p.add_subparsers(dest="cmd", required=True)
 
-    sub.add_parser("doctor", help="diagnose the local installation").set_defaults(
-        func=cmd_doctor
-    )
+    sub.add_parser("doctor", help="diagnose the local installation").set_defaults(func=cmd_doctor)
 
     pe = sub.add_parser("echo", help="append a task.created event")
     pe.add_argument("instruction")

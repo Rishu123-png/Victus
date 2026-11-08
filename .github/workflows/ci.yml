@@ -13,7 +13,9 @@ jobs:
         with: { python-version: "3.12" }
       - run: python -m pip install -e ".[dev]" ruff mypy
       - name: lint
-        run: ruff check src tests
+        run: |
+          ruff check src tests
+          ruff format --check src tests
       - name: types
         run: mypy
       - name: tests (offline, deterministic)
@@ -21,5 +23,4 @@ jobs:
       - name: doctor
         run: python -m victus.cli doctor
       - name: secret scan
-        run: |
-          git grep -nIE "(sk-[A-Za-z0-9]{20,}|gsk_[A-Za-z0-9]{20,}|AKIA[0-9A-Z]{16})" -- . && exit 1 || echo "no secrets found"
+        run: python scripts/scan_secrets.py

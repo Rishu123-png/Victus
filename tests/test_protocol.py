@@ -11,10 +11,23 @@ def req(method: Method, **kw) -> Request:
     return Request(id="1", method=method, **kw)
 
 
-@pytest.mark.parametrize("method", sorted(m for m in Method if m.value in {
-    "task.submit", "task.cancel", "approval.grant", "approval.reject",
-    "memory.withdraw", "kill", "resume",
-}))
+@pytest.mark.parametrize(
+    "method",
+    sorted(
+        m
+        for m in Method
+        if m.value
+        in {
+            "task.submit",
+            "task.cancel",
+            "approval.grant",
+            "approval.reject",
+            "memory.withdraw",
+            "kill",
+            "resume",
+        }
+    ),
+)
 def test_mutating_calls_require_an_idempotency_key(method: Method) -> None:
     with pytest.raises(ValueError, match="idempotency_key"):
         req(method).validate()
@@ -31,8 +44,9 @@ def test_blank_idempotency_key_is_rejected() -> None:
 
 
 def test_device_without_scope_cannot_call_a_mutating_method() -> None:
-    phone = Client("dev1", "phone", "pub", frozenset({"task.submit", "approval.grant"}),
-                   "2026-11-01T00:00:00Z")
+    phone = Client(
+        "dev1", "phone", "pub", frozenset({"task.submit", "approval.grant"}), "2026-11-01T00:00:00Z"
+    )
     assert allowed(phone, Method.TASK_SUBMIT)
     assert allowed(phone, Method.APPROVAL_GRANT)
     assert not allowed(phone, Method.KILL), "a phone must not kill the laptop by default"

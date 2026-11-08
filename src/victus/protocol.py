@@ -27,38 +27,44 @@ from typing import Any
 
 class Method(str, enum.Enum):
     # session
-    HELLO = "hello"                # device auth handshake; returns capabilities
+    HELLO = "hello"  # device auth handshake; returns capabilities
     # tasks
-    TASK_SUBMIT = "task.submit"    # instruction -> task id
-    TASK_GET = "task.get"          # state projection
-    TASK_CANCEL = "task.cancel"    # cooperative, kernel-checked
+    TASK_SUBMIT = "task.submit"  # instruction -> task id
+    TASK_GET = "task.get"  # state projection
+    TASK_CANCEL = "task.cancel"  # cooperative, kernel-checked
     TASK_LIST = "task.list"
     # approvals
     APPROVAL_LIST = "approval.list"
-    APPROVAL_GRANT = "approval.grant"    # signs a lease for an exact digest
+    APPROVAL_GRANT = "approval.grant"  # signs a lease for an exact digest
     APPROVAL_REJECT = "approval.reject"
     # read surfaces
-    EVENT_FEED = "event.feed"      # ?since_seq=... -> ordered events
+    EVENT_FEED = "event.feed"  # ?since_seq=... -> ordered events
     MEMORY_SEARCH = "memory.search"
     MEMORY_WITHDRAW = "memory.withdraw"
     INBOX_LIST = "inbox.list"
     # ops
     DOCTOR = "doctor"
-    KILL = "kill"                  # engage global stop control
-    RESUME = "resume"              # disengage (requires confirmation)
+    KILL = "kill"  # engage global stop control
+    RESUME = "resume"  # disengage (requires confirmation)
 
 
 # Methods that modify state. All require idempotency_key + channel.
-MUTATING: frozenset[Method] = frozenset({
-    Method.TASK_SUBMIT, Method.TASK_CANCEL,
-    Method.APPROVAL_GRANT, Method.APPROVAL_REJECT,
-    Method.MEMORY_WITHDRAW, Method.KILL, Method.RESUME,
-})
+MUTATING: frozenset[Method] = frozenset(
+    {
+        Method.TASK_SUBMIT,
+        Method.TASK_CANCEL,
+        Method.APPROVAL_GRANT,
+        Method.APPROVAL_REJECT,
+        Method.MEMORY_WITHDRAW,
+        Method.KILL,
+        Method.RESUME,
+    }
+)
 
 
 @dataclass(frozen=True, slots=True)
 class Request:
-    id: str                       # JSON-RPC id, echoed back
+    id: str  # JSON-RPC id, echoed back
     method: Method
     params: Mapping[str, Any] = field(default_factory=dict)
     idempotency_key: str | None = None
@@ -79,7 +85,7 @@ class Response:
     ok: bool
     result: Mapping[str, Any] = field(default_factory=dict)
     error: str | None = None
-    events: tuple[int, ...] = ()   # seq numbers produced by this call
+    events: tuple[int, ...] = ()  # seq numbers produced by this call
 
 
 @dataclass(frozen=True, slots=True)
@@ -89,7 +95,7 @@ class Client:
     device_id: str
     name: str
     public_key_b64: str
-    scopes: frozenset[str]        # method names this device may call
+    scopes: frozenset[str]  # method names this device may call
     added_at: str
 
 
@@ -106,7 +112,7 @@ class ErrorCode(str, enum.Enum):
     FORBIDDEN = "forbidden"
     INVALID_REQUEST = "invalid_request"
     NOT_FOUND = "not_found"
-    CONFLICT = "conflict"          # duplicate idempotency key with other payload
+    CONFLICT = "conflict"  # duplicate idempotency key with other payload
     KILLED = "killed"
     PROVIDER_DOWN = "provider_down"
     BUDGET_EXCEEDED = "budget_exceeded"

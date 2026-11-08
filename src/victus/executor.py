@@ -68,61 +68,100 @@ class Executor:
         self._handlers[cap.name] = handler
 
     # ------------------------------------------------------------------ run
-    def run_step(self, state: tasks.TaskState, step: tasks.Step,
-                 *, channel: kernel.Channel = kernel.Channel.TEXT,
-                 tainted: kernel.Taint = kernel.Taint.TRUSTED) -> Outcome:
+    def run_step(
+        self,
+        state: tasks.TaskState,
+        step: tasks.Step,
+        *,
+        channel: kernel.Channel = kernel.Channel.TEXT,
+        tainted: kernel.Taint = kernel.Taint.TRUSTED,
+    ) -> Outcome:
         if self.kill_switch():
             return Outcome(False, "killed")
 
         cap = self._caps.get(step.capability)
         if cap is None:
-            self._emit(state.task_id, "step.failed",
-                       {"step_id": step.id, "error": "unregistered capability"})
+            self._emit(
+                state.task_id,
+                "step.failed",
+                {"step_id": step.id, "error": "unregistered capability"},
+            )
             return Outcome(False, f"capability '{step.capability}' is not registered")
 
-        verdict = kernel.check(kernel.CheckRequest(
-            capability=cap, channel=channel, resource=step.resource,
-            tainted=tainted, grants=self.grants,
-        ))
+        verdict = kernel.check(
+            kernel.CheckRequest(
+                capability=cap,
+                channel=channel,
+                resource=step.resource,
+                tainted=tainted,
+                grants=self.grants,
+            )
+        )
 
         if verdict.decision is kernel.Decision.DENY:
-            self._emit(state.task_id, "step.failed",
-                       {"step_id": step.id, "error": "denied", "reasons": list(verdict.reasons)})
+            self._emit(
+                state.task_id,
+                "step.failed",
+                {"step_id": step.id, "error": "denied", "reasons": list(verdict.reasons)},
+            )
             return Outcome(False, "; ".join(verdict.reasons))
 
         if verdict.decision is kernel.Decision.REQUIRE_APPROVAL:
-            self._emit(state.task_id, "approval.requested", {
-                "step_id": step.id,
-                "capability": step.capability,
-                "resource": step.resource,
-                "reasons": list(verdict.reasons),
-            })
-            return Outcome(False, "awaiting approval", needs_approval=True,
-                           payload={"reasons": verdict.reasons})
+            self._emit(
+                state.task_id,
+                "approval.requested",
+                {
+                    "step_id": step.id,
+                    "capability": step.capability,
+                    "resource": step.resource,
+                    "reasons": list(verdict.reasons),
+                },
+            )
+            return Outcome(
+                False,
+                "awaiting approval",
+                needs_approval=True,
+                payload={"reasons": verdict.reasons},
+            )
 
-        self._emit(state.task_id, "step.started", {"step_id": step.id,
-                                                   "capability": step.capability})
+        self._emit(
+            state.task_id, "step.started", {"step_id": step.id, "capability": step.capability}
+        )
         try:
             result = self._handlers[cap.name](step)
         except Exception as exc:  # noqa: BLE001 — a handler crash must not lose the task record
-            self._emit(state.task_id, "step.failed",
-                       {"step_id": step.id, "error": f"{type(exc).__name__}: {exc}"})
+            self._emit(
+                state.task_id,
+                "step.failed",
+                {"step_id": step.id, "error": f"{type(exc).__name__}: {exc}"},
+            )
             return Outcome(False, str(exc))
 
-        self._emit(state.task_id, "step.completed", {
-            "step_id": step.id,
-            "result_digest": payload_hash(dict(result)),  # provenance, not content
-            "result_keys": sorted(result.keys()),
-        })
+        self._emit(
+            state.task_id,
+            "step.completed",
+            {
+                "step_id": step.id,
+                "result_digest": payload_hash(dict(result)),  # provenance, not content
+                "result_keys": sorted(result.keys()),
+            },
+        )
         return Outcome(True, "ok", payload=dict(result))
 
     def _emit(self, task_id: str, type: str, payload: Mapping[str, Any]) -> None:
-        self.store.append(id=new_id("ev"), type=type, at=now(),
-                          actor=self.actor, task_id=task_id, payload=payload)
+        self.store.append(
+            id=new_id("ev"), type=type, at=now(), actor=self.actor, task_id=task_id, payload=payload
+        )
 
 
-def verify_lease_for_step(*, step: tasks.Step, result_payload: Any,
-                          lease_id: str, ledger: approval.LeaseLedger) -> approval.Lease:
+def verify_lease_for_step(
+    *, step: tasks.Step, result_payload: Any, lease_id: str, ledger: approval.LeaseLedger
+) -> approval.Lease:
     """Convenience wrapper: bind an approval lease to a step's exact payload."""
-    return approval.verify(lease_id=lease_id, payload=result_payload,
-                           now=now(), ledger=ledger, capability=step.capability)
+    return approval.verify(
+        lease_id=lease_id,
+        payload=result_payload,
+        now=now(),
+        ledger=ledger,
+        capability=step.capability,
+    )

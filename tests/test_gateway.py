@@ -32,12 +32,12 @@ def test_retired_model_id_fails_loudly() -> None:
 
 
 def test_choose_routes_by_requirement_not_by_role() -> None:
-    cheap = ModelProfile("cheap", "p", 8_000, tools=False, json_mode=True,
-                         cost_per_mtok_in=0.05)
-    strong = ModelProfile("strong", "p", 128_000, tools=True, json_mode=True,
-                          cost_per_mtok_in=1.0)
-    g = gw(Gateway(provider=FakeProvider(), catalogue=(cheap, strong)).provider,
-           catalogue=(cheap, strong))
+    cheap = ModelProfile("cheap", "p", 8_000, tools=False, json_mode=True, cost_per_mtok_in=0.05)
+    strong = ModelProfile("strong", "p", 128_000, tools=True, json_mode=True, cost_per_mtok_in=1.0)
+    g = gw(
+        Gateway(provider=FakeProvider(), catalogue=(cheap, strong)).provider,
+        catalogue=(cheap, strong),
+    )
     assert g.choose(need_json=True).id == "cheap"
     assert g.choose(need_tools=True).id == "strong"
     assert g.choose(need_tools=True, min_context=10_000).id == "strong"
@@ -81,8 +81,9 @@ def test_budget_resets_on_a_new_day() -> None:
 def test_kill_switch_blocks_every_call() -> None:
     g = gw(kill_switch=lambda: True)
     with pytest.raises(Killed):
-        g.complete(model="openai/gpt-oss-20b",
-                   messages=[{"role": "user", "content": "hi"}], department="x")
+        g.complete(
+            model="openai/gpt-oss-20b", messages=[{"role": "user", "content": "hi"}], department="x"
+        )
 
 
 def test_cassettes_make_replay_deterministic_and_offline(tmp_path) -> None:
@@ -102,20 +103,26 @@ def test_cassettes_make_replay_deterministic_and_offline(tmp_path) -> None:
 
 
 def test_cassette_miss_in_replay_is_an_error_not_a_live_call(tmp_path) -> None:
-    rep = Gateway(provider=FakeProvider(),
-                  cassettes=Cassettes(str(tmp_path / "empty.json"), mode="replay"))
+    rep = Gateway(
+        provider=FakeProvider(), cassettes=Cassettes(str(tmp_path / "empty.json"), mode="replay")
+    )
     with pytest.raises(GatewayError, match="cassette miss"):
-        rep.complete(model="openai/gpt-oss-20b",
-                     messages=[{"role": "user", "content": "unrecorded"}], department="x")
+        rep.complete(
+            model="openai/gpt-oss-20b",
+            messages=[{"role": "user", "content": "unrecorded"}],
+            department="x",
+        )
 
 
 def test_structured_validates_then_repairs_once() -> None:
     # Keys are matched in insertion order, so the repair key comes first:
     # both messages are present in the conversation on the second attempt.
-    provider = FakeProvider({
-        "Return ONLY a JSON object": '{"steps": [{"id": "s1", "capability": "research.fetch"}]}',
-        "plan something": 'Sure! Here is the plan: {"steps": [',
-    })
+    provider = FakeProvider(
+        {
+            "Return ONLY a JSON object": '{"steps": [{"id": "s1", "capability": "research.fetch"}]}',
+            "plan something": 'Sure! Here is the plan: {"steps": [',
+        }
+    )
     g = Gateway(provider=provider)
     out = g.structured(
         model="openai/gpt-oss-20b",
@@ -130,9 +137,12 @@ def test_structured_validates_then_repairs_once() -> None:
 def test_structured_gives_up_after_bounded_attempts() -> None:
     g = Gateway(provider=FakeProvider({"plan": "not json at all"}))
     with pytest.raises(SchemaViolation, match="after 2 attempts"):
-        g.structured(model="openai/gpt-oss-20b",
-                     messages=[{"role": "user", "content": "plan"}],
-                     department="core", validate=lambda o: o)
+        g.structured(
+            model="openai/gpt-oss-20b",
+            messages=[{"role": "user", "content": "plan"}],
+            department="core",
+            validate=lambda o: o,
+        )
 
 
 def test_parse_json_survives_markdown_fences() -> None:
@@ -157,10 +167,12 @@ def test_require_keys_rejects_non_object() -> None:
 
 def test_cassette_file_is_sorted_and_stable(tmp_path) -> None:
     path = str(tmp_path / "c.json")
-    g = Gateway(provider=FakeProvider({"x": '{"z":1,"a":2}'}),
-                cassettes=Cassettes(path, mode="record"))
-    g.complete(model="openai/gpt-oss-20b",
-               messages=[{"role": "user", "content": "x"}], department="d")
+    g = Gateway(
+        provider=FakeProvider({"x": '{"z":1,"a":2}'}), cassettes=Cassettes(path, mode="record")
+    )
+    g.complete(
+        model="openai/gpt-oss-20b", messages=[{"role": "user", "content": "x"}], department="d"
+    )
     with open(path, encoding="utf-8") as fh:
         on_disk = json.load(fh)
     assert list(on_disk) == sorted(on_disk)
