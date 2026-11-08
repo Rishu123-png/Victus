@@ -1,0 +1,39 @@
+# secrets — never committed
+.env
+.env.*
+!.env.example
+secrets/
+*.pem
+*.key
+
+# python
+.venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+.uv/
+.ruff_cache/
+.mypy_cache/
+.pytest_cache/
+
+# local data (VICTUS runtime state — never committed)
+data/
+*.db
+*.db-wal
+*.db-shm
+*.sqlite3
+logs/
+cache/
+media-export/
+backups/
+
+# android
+apps/mobile/build/
+.gradle/
+local.properties
+
+# os
+Thumbs.db
+.DS_Store
