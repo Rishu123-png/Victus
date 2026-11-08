@@ -1,0 +1,55 @@
+# VICTUS model catalogue — DATA, not code.
+#
+# Providers retire model IDs with little warning:
+#   llama-3.3-70b-versatile  retired 2026-08-16
+#   llama-3.1-8b-instant     retired 2026-08-16
+#   qwen/qwen3.6-27b         retired 2026-09-14
+#   meta-llama/llama-4-maverick-17b-128e-instruct  retired 2026-03-09
+#
+# `victus doctor` probes every enabled id and fails on a retired one.
+# Never reference a model string anywhere else in the codebase.
+
+[[model]]
+id = "openai/gpt-oss-20b"
+provider = "groq"
+context = 131072
+tools = true
+json_mode = true
+vision = false
+latency = "fast"
+cost_per_mtok_in = 0.0
+cost_per_mtok_out = 0.0
+use_for = ["routing", "classification", "cheap draft"]
+enabled = true
+
+[[model]]
+id = "openai/gpt-oss-120b"
+provider = "groq"
+context = 131072
+tools = true
+json_mode = true
+vision = false
+latency = "normal"
+cost_per_mtok_in = 0.0
+cost_per_mtok_out = 0.0
+use_for = ["planning", "research synthesis", "script writing"]
+enabled = true
+
+# Vision is intentionally absent. Groq is open-weight only and its Llama-4
+# vision model was retired; image understanding is an optional pluggable
+# capability, never a core assumption.
+
+[budgets]
+# Daily token ceilings per department. Checked BEFORE the call.
+core = 200000
+research = 300000
+social = 150000
+media = 50000
+market = 100000
+
+[limits]
+# v1 planner guard rails. See engineering spec §3.
+max_plan_steps = 5
+max_repair_attempts = 2
+approval_ttl_hours_irreversible = 2
+approval_ttl_hours_reversible = 12

@@ -1,0 +1,42 @@
+[project]
+name = "victus"
+version = "0.1.0"
+description = "VICTUS Core — personal AI intelligence and automation platform"
+requires-python = ">=3.11"
+dependencies = [
+  # Runtime deps are deliberately near-zero in Phase 0/1.
+  # HTTP client, DB driver, embeddings etc. are added per milestone,
+  # behind adapters, so the core spine stays dependency-light and testable.
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8.0"]
+
+[project.scripts]
+victus = "victus.cli:main"
+
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]
+testpaths = ["tests"]
+addopts = "-q"
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+
+[tool.mypy]
+python_version = "3.11"
+strict = true
+files = ["src/victus"]
+
+# keyring is an optional runtime dependency (Phase 1+), imported lazily.
+[[tool.mypy.overrides]]
+module = ["keyring", "keyring.*"]
+ignore_missing_imports = true
