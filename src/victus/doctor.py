@@ -13,6 +13,7 @@ import time
 from dataclasses import dataclass
 
 from .events import ChainIntegrityError, EventStore, open_db
+from .runtime import kill_flag_path
 
 
 @dataclass(frozen=True, slots=True)
@@ -107,11 +108,19 @@ def _check_disk(path: str) -> Check:
 
 
 def _check_clock() -> Check:
-    skew = abs(time.time() - time.time())
     aware = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
-    ok = aware.endswith("Z") and skew < 1
+    parse_ok = True
+    try:
+        time.strptime(aware, "%Y-%m-%dT%H:%M:%SZ")
+    except ValueError:
+        parse_ok = False
+    ts = time.time()
+    sane = parse_ok and aware.endswith("Z") and ts > 1_577_836_800  # 2020-01-01
     return Check(
-        "clock", ok, f"utc={aware}", "" if ok else "ensure all timestamps are UTC ISO-8601"
+        "clock",
+        sane,
+        f"utc={aware} (format check only; skew not verified offline)",
+        "" if sane else "ensure system clock is set and timestamps are UTC ISO-8601",
     )
 
 
@@ -136,7 +145,7 @@ def _check_models(models: dict[str, str]) -> Check:
 
 
 def _check_kill(path: str) -> Check:
-    flag = os.path.join(os.path.dirname(os.path.abspath(path)), "KILL")
+    flag = kill_flag_path(path)
     if os.path.exists(flag):
         return Check(
             "kill-switch",

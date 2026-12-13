@@ -132,3 +132,39 @@ def test_validate_dag_rejects_unknown_dependency() -> None:
 def test_validate_dag_rejects_duplicate_ids() -> None:
     with pytest.raises(ValueError, match="duplicate"):
         validate_dag([Step("a", "x"), Step("a", "y")])
+
+
+def test_step_failed_makes_task_terminal() -> None:
+    state = fold(
+        "t1",
+        [
+            ev(1, "task.created", {"instruction": "x"}),
+            ev(2, "plan.proposed", {"steps": PLAN}),
+            ev(3, "step.started", {"step_id": "s1"}),
+            ev(4, "step.failed", {"step_id": "s1", "error": "boom"}),
+        ],
+    )
+    assert state.status is TaskStatus.FAILED
+    assert state.terminal
+    assert state.resume_point() is None
+
+
+def test_validate_dag_rejects_too_many_steps() -> None:
+    steps = [Step(f"s{i}", "x") for i in range(6)]
+    with pytest.raises(ValueError, match="max 5"):
+        validate_dag(steps, max_steps=5)
+
+
+def test_fold_preserves_step_input() -> None:
+    state = fold(
+        "t1",
+        [
+            ev(1, "task.created", {"instruction": "x"}),
+            ev(
+                2,
+                "plan.proposed",
+                {"steps": [{"id": "s1", "capability": "x", "input": {"path": "a.txt"}}]},
+            ),
+        ],
+    )
+    assert dict(state.steps[0].input) == {"path": "a.txt"}

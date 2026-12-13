@@ -3,10 +3,11 @@
 from __future__ import annotations
 
 import sqlite3
+import threading
 
 import pytest
 
-from victus.events import ChainIntegrityError, EventStore
+from victus.events import ChainIntegrityError, EventStore, open_db
 
 
 def test_append_assigns_ordered_sequence(store: EventStore) -> None:
@@ -113,3 +114,72 @@ def test_doctor_passes_on_a_clean_install(tmp_path) -> None:
     checks = doctor.run(str(tmp_path / "data" / "victus.db"))
     failing = [c.name for c in checks if not c.ok]
     assert failing == [], f"doctor failed on a clean install: {failing}"
+
+
+def test_store_usable_after_duplicate_id_error(store: EventStore) -> None:
+    """A failed append must not leave a dangling transaction behind."""
+    store.append(id="ev1", type="x", at="2026-01-01T00:00:00Z", actor="t")
+    with pytest.raises(sqlite3.IntegrityError):
+        store.append(id="ev1", type="y", at="2026-01-01T00:00:01Z", actor="t")
+
+    # The store must remain writable and the chain must remain valid.
+    ev = store.append(id="ev2", type="z", at="2026-01-01T00:00:02Z", actor="t")
+    assert ev.seq == 2
+    assert len(store) == 2
+    store.verify_chain()
+
+
+def test_concurrent_appends_serialize_and_keep_chain_valid(tmp_path) -> None:
+    """Two writers must not fork the hash chain (regression: TOCTOU append)."""
+    path = str(tmp_path / "victus.db")
+    # Initialize the schema once.
+    with open_db(path) as conn:
+        EventStore(conn)
+
+    start = threading.Barrier(2)
+    results: list[tuple[int, str]] = []
+    errors: list[BaseException] = []
+    lock = threading.Lock()
+
+    def worker(event_id: str) -> None:
+        try:
+            conn = open_db(path)
+            try:
+                store = EventStore(conn)
+                start.wait(timeout=5)
+                ev = store.append(
+                    id=event_id,
+                    type="tick",
+                    at="2026-01-01T00:00:00Z",
+                    actor="t",
+                )
+                with lock:
+                    results.append((ev.seq, ev.id))
+            finally:
+                conn.close()
+        except threading.BrokenBarrierError:
+            # The other worker failed before reaching the barrier.
+            return
+        except BaseException as exc:  # noqa: BLE001
+            start.abort()
+            with lock:
+                errors.append(exc)
+
+    t1 = threading.Thread(target=worker, args=("ev-a",))
+    t2 = threading.Thread(target=worker, args=("ev-b",))
+    t1.start()
+    t2.start()
+    t1.join(timeout=10)
+    t2.join(timeout=10)
+
+    assert not t1.is_alive() and not t2.is_alive(), "append deadlocked"
+    assert errors == []
+    assert sorted(seq for seq, _ in results) == [1, 2]
+
+    # A fresh reader sees a valid chain containing both events.
+    with open_db(path) as conn_check:
+        store_check = EventStore(conn_check)
+        assert len(store_check) == 2
+        store_check.verify_chain()
+        ids = {e.id for e in store_check.read()}
+        assert ids == {"ev-a", "ev-b"}

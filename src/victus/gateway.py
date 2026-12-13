@@ -2,10 +2,9 @@
 
 Four rules, and they are the reason this file exists at all:
 
-1. **Model IDs are data, not code.** Groq retired `llama-3.3-70b-versatile` and
-   `llama-3.1-8b-instant` on 2026-08-16, and its own recommended replacement
-   was retired a month later. Any model string hardcoded in a department is a
-   scheduled outage. Profiles live in `config/models.toml`.
+1. **Model IDs are data, not code.** Providers retire/rename models without
+   warning. Any model string hardcoded in a department is a scheduled outage.
+   Profiles live in `config/models.toml`.
 2. **Every routing/planning output is schema-validated** before it is trusted.
    A model that returns prose where JSON was required has failed, not
    "approximately succeeded".
@@ -15,7 +14,7 @@ Four rules, and they are the reason this file exists at all:
 4. **Cost is a resource with a budget and a circuit breaker**, per department,
    and the kill switch is checked before the call, not after.
 
-The gateway is the only module allowed to name a vendor.
+The gateway is the only module allowed to know provider/endpoint details.
 """
 
 from __future__ import annotations
@@ -69,26 +68,26 @@ class ModelProfile:
     notes: str = ""
 
 
-# Default catalogue. Mirrors config/models.toml; kept in sync by `victus doctor`,
-# which probes each id against the provider and warns on retirement.
+# Default catalogue. Local-first defaults; real deployments should configure
+# config/models.toml. These IDs are placeholders for offline/dev mode.
 DEFAULT_CATALOGUE: tuple[ModelProfile, ...] = (
     ModelProfile(
-        "openai/gpt-oss-20b",
-        "groq",
-        131_072,
+        "local-small",
+        "local",
+        32_768,
         True,
         True,
         latency="fast",
-        notes="routing, classification, cheap work",
+        notes="local routing/classification (configure real model in config/models.toml)",
     ),
     ModelProfile(
-        "openai/gpt-oss-120b",
-        "groq",
-        131_072,
+        "local-planner",
+        "local",
+        32_768,
         True,
         True,
         latency="normal",
-        notes="planning, research synthesis",
+        notes="local planning/synthesis (configure real model in config/models.toml)",
     ),
 )
 
@@ -136,16 +135,29 @@ class FakeProvider:
         }
 
 
-class GroqProvider:
-    """Minimal stdlib HTTP client for Groq's OpenAI-compatible endpoint."""
+class OpenAICompatibleProvider:
+    """Minimal stdlib HTTP client for OpenAI-compatible chat completions endpoints.
 
-    ENDPOINT = "https://api.groq.com/openai/v1/chat/completions"
+    Local-first: works with Ollama/LM Studio/llama.cpp/vLLM by setting base_url
+    (e.g. http://127.0.0.1:11434/v1). Also works with hosted OpenAI-compatible
+    APIs when api_key and a remote base_url are provided.
+    """
 
-    def __init__(self, api_key: str, timeout: float = 30.0) -> None:
-        if not api_key:
-            raise GatewayError("missing Groq credential; run: victus credentials set groq")
-        self._key = api_key
+    def __init__(
+        self,
+        base_url: str,
+        api_key: str = "",
+        timeout: float = 60.0,
+        provider_name: str = "openai-compatible",
+    ) -> None:
+        self.base_url = base_url.rstrip("/")
+        self.api_key = api_key or ""
         self._timeout = timeout
+        self.provider_name = provider_name
+
+    @property
+    def endpoint(self) -> str:
+        return f"{self.base_url}/chat/completions"
 
     def complete(
         self,
@@ -163,12 +175,10 @@ class GroqProvider:
                 "temperature": temperature,
             }
         ).encode()
-        req = urllib.request.Request(
-            self.ENDPOINT,
-            data=body,
-            headers={"Authorization": f"Bearer {self._key}", "Content-Type": "application/json"},
-            method="POST",
-        )
+        headers = {"Content-Type": "application/json"}
+        if self.api_key:
+            headers["Authorization"] = f"Bearer {self.api_key}"
+        req = urllib.request.Request(self.endpoint, data=body, headers=headers, method="POST")
         try:
             with urllib.request.urlopen(req, timeout=self._timeout) as r:
                 parsed: dict[str, Any] = json.loads(r.read())
@@ -177,9 +187,23 @@ class GroqProvider:
             detail = e.read()[:400].decode("utf-8", "replace")
             if e.code in (400, 404) and "model" in detail.lower():
                 raise ModelUnavailable(f"{model}: {detail}") from e
-            raise GatewayError(f"groq HTTP {e.code}: {detail}") from e
+            raise GatewayError(f"{self.provider_name} HTTP {e.code}: {detail}") from e
         except urllib.error.URLError as e:
-            raise GatewayError(f"groq unreachable: {e.reason}") from e
+            raise GatewayError(f"{self.provider_name} unreachable at {self.base_url}: {e.reason}") from e
+
+
+class GroqProvider(OpenAICompatibleProvider):
+    """Backward-compat Groq adapter (optional, not default)."""
+
+    def __init__(self, api_key: str, timeout: float = 30.0) -> None:
+        if not api_key:
+            raise GatewayError("missing Groq credential; run: victus credentials set groq")
+        super().__init__(
+            base_url="https://api.groq.com/openai/v1",
+            api_key=api_key,
+            timeout=timeout,
+            provider_name="groq",
+        )
 
 
 # ------------------------------------------------------------------- cassettes
@@ -243,6 +267,8 @@ class Gateway:
     catalogue: Sequence[ModelProfile] = DEFAULT_CATALOGUE
     cassettes: Cassettes = field(default_factory=lambda: Cassettes(None))
     budgets: dict[str, Budget] = field(default_factory=dict)
+    default_budget_tokens: int = 1_000_000
+    strict_budgets: bool = False
     kill_switch: Callable[[], bool] = lambda: False
     clock: Callable[[], str] = lambda: time.strftime("%Y-%m-%d", time.gmtime())
 
@@ -304,9 +330,14 @@ class Gateway:
 
         usage = response.get("usage", {})
         tokens = int(usage.get("prompt_tokens", 0)) + int(usage.get("completion_tokens", 0))
-        # Departments get a default ceiling so a runaway automation loop cannot
-        # silently burn a day's quota. Override per department in config.
-        budget = self.budgets.setdefault(department, Budget(tokens_allowed=1_000_000))
+        # Departments get a configured ceiling so a runaway automation loop cannot
+        # silently burn a day's quota. Unknown departments are rejected in strict mode.
+        budget = self.budgets.get(department)
+        if budget is None:
+            if self.strict_budgets:
+                raise BudgetExceeded(f"no budget configured for department '{department}'")
+            budget = Budget(tokens_allowed=self.default_budget_tokens)
+            self.budgets[department] = budget
         budget.charge(tokens, self.clock())
         return response
 

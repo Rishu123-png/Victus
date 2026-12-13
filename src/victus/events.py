@@ -151,31 +151,46 @@ class EventStore:
         task_id: str | None = None,
         payload: Mapping[str, Any] | None = None,
     ) -> Event:
-        """Append one event and return it. Raises on duplicate id (idempotency)."""
-        cur = self._conn.cursor()
-        cur.execute("SELECT seq, hash FROM events ORDER BY seq DESC LIMIT 1")
-        row = cur.fetchone()
-        seq = (row[0] + 1) if row else 1
-        prev_hash = row[1] if row else GENESIS_HASH
-        pl = dict(payload or {})
-        digest = _hash_of(
-            seq=seq,
-            id=id,
-            type=type,
-            at=at,
-            actor=actor,
-            task_id=task_id,
-            payload=pl,
-            prev_hash=prev_hash,
-        )
-        cur.execute(
-            "INSERT INTO events (seq,id,type,at,actor,task_id,payload,prev_hash,hash)"
-            " VALUES (?,?,?,?,?,?,?,?,?)",
-            (seq, id, type, at, actor, task_id, canonical_json(pl), prev_hash, digest),
-        )
-        if cur.rowcount != 1:
-            raise RuntimeError("event append failed")
-        self._conn.commit()
+        """Append one event and return it. Raises on duplicate id (idempotency).
+
+        The append is serialized with BEGIN IMMEDIATE so two writers cannot read
+        the same tail and fork the hash chain. On any failure the transaction is
+        rolled back, leaving the store usable.
+        """
+        conn = self._conn
+        if conn.in_transaction:
+            # A previous failed statement can leave pysqlite's implicit
+            # transaction open. Roll it back so we can take the write lock.
+            conn.rollback()
+        conn.execute("BEGIN IMMEDIATE")
+        try:
+            row = conn.execute(
+                "SELECT seq, hash FROM events ORDER BY seq DESC LIMIT 1"
+            ).fetchone()
+            seq = (row[0] + 1) if row else 1
+            prev_hash = row[1] if row else GENESIS_HASH
+            pl = dict(payload or {})
+            digest = _hash_of(
+                seq=seq,
+                id=id,
+                type=type,
+                at=at,
+                actor=actor,
+                task_id=task_id,
+                payload=pl,
+                prev_hash=prev_hash,
+            )
+            cur = conn.execute(
+                "INSERT INTO events (seq,id,type,at,actor,task_id,payload,prev_hash,hash)"
+                " VALUES (?,?,?,?,?,?,?,?,?)",
+                (seq, id, type, at, actor, task_id, canonical_json(pl), prev_hash, digest),
+            )
+            if cur.rowcount != 1:
+                raise RuntimeError("event append failed")
+            conn.commit()
+        except BaseException:
+            conn.rollback()
+            raise
         return Event(seq, id, type, at, actor, task_id, pl)
 
     # ------------------------------------------------------------------- read

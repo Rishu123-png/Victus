@@ -14,6 +14,35 @@ import json
 from typing import Any
 
 
+def _reject_unsafe_numbers(value: Any) -> None:
+    """Reject floats (including NaN/Infinity) so hashes are not float-format dependent.
+
+    Bools are accepted (they are ints in Python but have a stable JSON form).
+    """
+    # bool is a subclass of int; check bool before int/float logic.
+    if isinstance(value, bool):
+        return
+    if isinstance(value, int):
+        return
+    if isinstance(value, float):
+        raise ValueError(
+            "floats are not allowed in canonical JSON; use int or a string/Decimal string"
+        )
+    if isinstance(value, str) or value is None:
+        return
+    if isinstance(value, dict):
+        for k, v in value.items():
+            if not isinstance(k, str):
+                raise TypeError(f"canonical JSON keys must be strings, got {type(k).__name__}")
+            _reject_unsafe_numbers(v)
+        return
+    if isinstance(value, (list, tuple)):
+        for item in value:
+            _reject_unsafe_numbers(item)
+        return
+    # For any other type, fall through to json.dumps which will raise TypeError.
+
+
 def canonical_json(value: Any) -> str:
     """Return the canonical JSON text for `value`.
 
@@ -23,6 +52,7 @@ def canonical_json(value: Any) -> str:
       - floats rejected: use Decimal/str/int for money and measurements
       - NaN/Infinity rejected
     """
+    _reject_unsafe_numbers(value)
     return json.dumps(
         value,
         sort_keys=True,

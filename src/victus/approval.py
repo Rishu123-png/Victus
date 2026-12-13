@@ -21,10 +21,29 @@ verification logic.
 from __future__ import annotations
 
 import enum
+import re
+import sqlite3
 from dataclasses import dataclass
+from datetime import datetime, timezone
 from typing import Protocol
 
 from .canonical import payload_hash
+
+_UTC_TS_RE = re.compile(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$")
+
+
+def _require_utc(ts: str, *, name: str) -> str:
+    """Validate a canonical UTC timestamp string.
+
+    Lease expiry is compared as strings; mixed formats would make that unsafe.
+    """
+    if not isinstance(ts, str) or not _UTC_TS_RE.match(ts):
+        raise ValueError(f"{name} must be UTC ISO-8601 like 2026-01-01T00:00:00Z, got {ts!r}")
+    try:
+        datetime.strptime(ts, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc)
+    except ValueError as exc:
+        raise ValueError(f"{name} is not a valid UTC timestamp: {ts!r}") from exc
+    return ts
 
 
 class Handled(str, enum.Enum):
@@ -50,6 +69,26 @@ class LeaseLedger(Protocol):
     def consume_nonce(self, nonce: str) -> bool:
         """Return True only on the first consumption. Must be atomic."""
         ...
+
+
+class MemoryLeaseLedger:
+    """Simple in-memory ledger for tests and single-process CLI use."""
+
+    def __init__(self) -> None:
+        self._leases: dict[str, Lease] = {}
+        self._used_nonces: set[str] = set()
+
+    def put(self, lease: Lease) -> None:
+        self._leases[lease.lease_id] = lease
+
+    def get(self, lease_id: str) -> Lease | None:
+        return self._leases.get(lease_id)
+
+    def consume_nonce(self, nonce: str) -> bool:
+        if nonce in self._used_nonces:
+            return False
+        self._used_nonces.add(nonce)
+        return True
 
 
 class LeaseError(RuntimeError):
@@ -84,16 +123,18 @@ def verify(
 
     `now` is injected rather than read from the clock so expiry behaviour is
     testable and clock skew is a decision rather than an accident. Callers must
-    pass UTC ISO-8601 strings; mixing naive and aware timestamps is a bug that
-    `victus doctor` looks for.
+    pass canonical UTC ISO-8601 timestamps (``YYYY-MM-DDTHH:MM:SSZ``).
     """
     lease = ledger.get(lease_id)
     if lease is None:
         raise ApprovalError(f"unknown lease '{lease_id}'")
 
-    if now > lease.expires_at:
+    now = _require_utc(now, name="now")
+    expires_at = _require_utc(lease.expires_at, name="lease.expires_at")
+
+    if now > expires_at:
         raise ExpiredError(
-            f"lease '{lease_id}' expired at {lease.expires_at} (now {now}); re-request approval"
+            f"lease '{lease_id}' expired at {expires_at} (now {now}); re-request approval"
         )
 
     if payload_hash(payload) != lease.payload_digest:
@@ -119,6 +160,7 @@ def make_lease(
     approved_by: str,
 ) -> Lease:
     """Build a lease whose digest is bound to the exact payload."""
+    _require_utc(expires_at, name="expires_at")
     return Lease(
         lease_id=lease_id,
         proposal_id=proposal_id,
@@ -128,3 +170,68 @@ def make_lease(
         expires_at=expires_at,
         approved_by=approved_by,
     )
+
+
+class SQLiteLeaseLedger:
+    """Durable lease ledger backed by SQLite (nonce consumption is atomic)."""
+
+    def __init__(self, conn: sqlite3.Connection) -> None:
+        self._conn = conn
+        self._conn.executescript(
+            """
+            CREATE TABLE IF NOT EXISTS approval_leases (
+                lease_id TEXT PRIMARY KEY,
+                proposal_id TEXT NOT NULL,
+                payload_digest TEXT NOT NULL,
+                nonce TEXT NOT NULL UNIQUE,
+                device_id TEXT NOT NULL,
+                expires_at TEXT NOT NULL,
+                approved_by TEXT NOT NULL
+            );
+            CREATE TABLE IF NOT EXISTS approval_nonces (
+                nonce TEXT PRIMARY KEY,
+                lease_id TEXT NOT NULL,
+                used_at TEXT NOT NULL
+            );
+            """
+        )
+        self._conn.commit()
+
+    def put(self, lease: Lease) -> None:
+        self._conn.execute(
+            """INSERT OR REPLACE INTO approval_leases
+               (lease_id, proposal_id, payload_digest, nonce, device_id, expires_at, approved_by)
+               VALUES (?,?,?,?,?,?,?)""",
+            (
+                lease.lease_id,
+                lease.proposal_id,
+                lease.payload_digest,
+                lease.nonce,
+                lease.device_id,
+                lease.expires_at,
+                lease.approved_by,
+            ),
+        )
+        self._conn.commit()
+
+    def get(self, lease_id: str) -> Lease | None:
+        row = self._conn.execute(
+            """SELECT lease_id, proposal_id, payload_digest, nonce, device_id, expires_at, approved_by
+               FROM approval_leases WHERE lease_id = ?""",
+            (lease_id,),
+        ).fetchone()
+        if row is None:
+            return None
+        return Lease(*row)
+
+    def consume_nonce(self, nonce: str) -> bool:
+        try:
+            self._conn.execute(
+                "INSERT INTO approval_nonces (nonce, lease_id, used_at) VALUES (?, ?, ?)",
+                (nonce, "", datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")),
+            )
+            self._conn.commit()
+            return True
+        except sqlite3.IntegrityError:
+            self._conn.rollback()
+            return False

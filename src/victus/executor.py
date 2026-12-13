@@ -45,6 +45,25 @@ class Outcome:
 Handler = Callable[[tasks.Step], Mapping[str, Any]]
 
 
+def step_approval_payload(
+    task_id: str,
+    step: tasks.Step,
+    *,
+    channel: kernel.Channel = kernel.Channel.TEXT,
+    tainted: kernel.Taint = kernel.Taint.TRUSTED,
+) -> dict[str, Any]:
+    """The exact action payload an approval lease must bind to."""
+    return {
+        "task_id": task_id,
+        "step_id": step.id,
+        "capability": step.capability,
+        "resource": step.resource,
+        "input": dict(step.input),
+        "channel": channel.value,
+        "tainted": tainted.value,
+    }
+
+
 class Executor:
     def __init__(
         self,
@@ -68,6 +87,22 @@ class Executor:
         self._handlers[cap.name] = handler
 
     # ------------------------------------------------------------------ run
+    def _precondition_error(self, state: tasks.TaskState, step: tasks.Step) -> str | None:
+        if state.terminal:
+            return f"task is {state.status.value}"
+        plan_ids = {s.id for s in state.steps}
+        if plan_ids and step.id not in plan_ids:
+            return "step is not in the task plan"
+        if step.id in state.completed:
+            return "step already completed"
+        if step.id in state.failed:
+            return "step already failed"
+        if not all(dep in state.completed for dep in step.depends_on):
+            return "step dependencies are not complete"
+        if step.id in state.started and not step.idempotent:
+            return "non-idempotent step already started without completion marker"
+        return None
+
     def run_step(
         self,
         state: tasks.TaskState,
@@ -75,9 +110,15 @@ class Executor:
         *,
         channel: kernel.Channel = kernel.Channel.TEXT,
         tainted: kernel.Taint = kernel.Taint.TRUSTED,
+        action_payload: Mapping[str, Any] | None = None,
     ) -> Outcome:
         if self.kill_switch():
             return Outcome(False, "killed")
+        if step.id in state.awaiting:
+            return Outcome(False, "step is awaiting approval", needs_approval=True)
+        err = self._precondition_error(state, step)
+        if err:
+            return Outcome(False, err)
 
         cap = self._caps.get(step.capability)
         if cap is None:
@@ -106,51 +147,151 @@ class Executor:
             )
             return Outcome(False, "; ".join(verdict.reasons))
 
+        payload = (
+            dict(action_payload)
+            if action_payload is not None
+            else step_approval_payload(state.task_id, step, channel=channel, tainted=tainted)
+        )
+
         if verdict.decision is kernel.Decision.REQUIRE_APPROVAL:
+            proposal_id = new_id("proposal")
+            digest = payload_hash(payload)
             self._emit(
                 state.task_id,
                 "approval.requested",
                 {
+                    "proposal_id": proposal_id,
                     "step_id": step.id,
                     "capability": step.capability,
                     "resource": step.resource,
                     "reasons": list(verdict.reasons),
+                    "payload_digest": digest,
+                    "payload": payload,
+                    "channel": channel.value,
+                    "tainted": tainted.value,
                 },
             )
             return Outcome(
                 False,
                 "awaiting approval",
                 needs_approval=True,
-                payload={"reasons": verdict.reasons},
+                payload={
+                    "proposal_id": proposal_id,
+                    "payload_digest": digest,
+                    "payload": payload,
+                    "reasons": verdict.reasons,
+                },
             )
 
-        self._emit(
-            state.task_id, "step.started", {"step_id": step.id, "capability": step.capability}
-        )
-        try:
-            result = self._handlers[cap.name](step)
-        except Exception as exc:  # noqa: BLE001 — a handler crash must not lose the task record
+        return self._execute(step, state.task_id, payload=payload)
+
+    def execute_approved_step(
+        self,
+        state: tasks.TaskState,
+        step: tasks.Step,
+        *,
+        lease_id: str,
+        ledger: approval.LeaseLedger,
+        channel: kernel.Channel = kernel.Channel.TEXT,
+        tainted: kernel.Taint = kernel.Taint.TRUSTED,
+        action_payload: Mapping[str, Any] | None = None,
+    ) -> Outcome:
+        """Execute a step only after a valid, payload-bound lease is verified."""
+        if self.kill_switch():
+            return Outcome(False, "killed")
+        err = self._precondition_error(state, step)
+        if err:
+            return Outcome(False, err)
+
+        cap = self._caps.get(step.capability)
+        if cap is None:
             self._emit(
                 state.task_id,
+                "step.failed",
+                {"step_id": step.id, "error": "unregistered capability"},
+            )
+            return Outcome(False, f"capability '{step.capability}' is not registered")
+
+        payload = (
+            dict(action_payload)
+            if action_payload is not None
+            else step_approval_payload(state.task_id, step, channel=channel, tainted=tainted)
+        )
+        lease = approval.verify(
+            lease_id=lease_id,
+            payload=payload,
+            now=now(),
+            ledger=ledger,
+            capability=step.capability,
+        )
+        self._emit(
+            state.task_id,
+            "approval.used",
+            {
+                "step_id": step.id,
+                "lease_id": lease.lease_id,
+                "proposal_id": lease.proposal_id,
+                "payload_digest": lease.payload_digest,
+            },
+        )
+        return self._execute(step, state.task_id, payload=payload)
+
+    def _execute(
+        self, step: tasks.Step, task_id: str, *, payload: Mapping[str, Any]
+    ) -> Outcome:
+        self._emit(
+            task_id,
+            "step.started",
+            {
+                "step_id": step.id,
+                "capability": step.capability,
+                "payload_digest": payload_hash(dict(payload)),
+            },
+        )
+        try:
+            result = self._handlers[step.capability](step)
+        except Exception as exc:  # noqa: BLE001 — a handler crash must not lose the task record
+            self._emit(
+                task_id,
                 "step.failed",
                 {"step_id": step.id, "error": f"{type(exc).__name__}: {exc}"},
             )
             return Outcome(False, str(exc))
 
+        result_dict = dict(result)
+        handler_ok = result_dict.get("ok")
+        if handler_ok is False:
+            self._emit(
+                task_id,
+                "step.failed",
+                {
+                    "step_id": step.id,
+                    "error": "handler reported failure",
+                    "result_digest": payload_hash(result_dict),
+                    "result_keys": sorted(result_dict.keys()),
+                },
+            )
+            return Outcome(False, "handler reported failure", payload=result_dict)
+
         self._emit(
-            state.task_id,
+            task_id,
             "step.completed",
             {
                 "step_id": step.id,
-                "result_digest": payload_hash(dict(result)),  # provenance, not content
-                "result_keys": sorted(result.keys()),
+                "result_digest": payload_hash(result_dict),  # provenance, not content
+                "result_keys": sorted(result_dict.keys()),
             },
         )
-        return Outcome(True, "ok", payload=dict(result))
+        return Outcome(True, "ok", payload=result_dict)
 
     def _emit(self, task_id: str, type: str, payload: Mapping[str, Any]) -> None:
         self.store.append(
-            id=new_id("ev"), type=type, at=now(), actor=self.actor, task_id=task_id, payload=payload
+            id=new_id("ev"),
+            type=type,
+            at=now(),
+            actor=self.actor,
+            task_id=task_id,
+            payload=payload,
         )
 
 
