@@ -176,3 +176,14 @@ def test_cassette_file_is_sorted_and_stable(tmp_path) -> None:
     with open(path, encoding="utf-8") as fh:
         on_disk = json.load(fh)
     assert list(on_disk) == sorted(on_disk)
+
+
+def test_strict_budgets_reject_unknown_department() -> None:
+    g = gw()
+    g.strict_budgets = True
+    with pytest.raises(BudgetExceeded, match="no budget configured"):
+        g.complete(
+            model="openai/gpt-oss-20b",
+            messages=[{"role": "user", "content": "hi"}],
+            department="unknown",
+        )

@@ -45,6 +45,7 @@ class Step:
     idempotent: bool = True
     timeout_s: int = 120
     max_retries: int = 1
+    input: Mapping[str, Any] = field(default_factory=dict)
 
 
 @dataclass
@@ -73,6 +74,8 @@ class TaskState:
         confirmed. Non-idempotent steps that lack a completion marker are
         reported as *uncertain* rather than blindly retried by the executor.
         """
+        if self.terminal:
+            return None
         for step in self.steps:
             if step.id in self.completed or step.id in self.failed:
                 continue
@@ -114,6 +117,7 @@ def fold(task_id: str, events: Iterable[Event]) -> TaskState:
                     idempotent=bool(s.get("idempotent", True)),
                     timeout_s=int(s.get("timeout_s", 120)),
                     max_retries=int(s.get("max_retries", 1)),
+                    input=dict(s.get("input", {})),
                 )
                 for s in p.get("steps", [])
             )
@@ -128,6 +132,7 @@ def fold(task_id: str, events: Iterable[Event]) -> TaskState:
             state.failed.add(str(p["step_id"]))
             state.error = str(p.get("error", "unknown"))
             state.awaiting.discard(str(p["step_id"]))
+            state.status = TaskStatus.FAILED
         elif t == "approval.requested":
             state.awaiting.add(str(p["step_id"]))
             state.status = TaskStatus.AWAITING_APPROVAL
@@ -148,8 +153,10 @@ def fold(task_id: str, events: Iterable[Event]) -> TaskState:
     return state
 
 
-def validate_dag(steps: Sequence[Step]) -> None:
+def validate_dag(steps: Sequence[Step], *, max_steps: int | None = None) -> None:
     """Reject plans that cannot terminate. Called on every proposed plan."""
+    if max_steps is not None and len(steps) > max_steps:
+        raise ValueError(f"plan has {len(steps)} steps (max {max_steps})")
     ids = [s.id for s in steps]
     if len(ids) != len(set(ids)):
         raise ValueError("duplicate step id in plan")

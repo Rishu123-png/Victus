@@ -1,0 +1,833 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="theme-color" content="#070b16" />
+  <link rel="manifest" href="/manifest.webmanifest" />
+  <title>Victus</title>
+  <style>
+    :root {
+      --bg:#070b16; --text:#edf2ff; --muted:#9aa7c7; --line:rgba(140,170,255,0.16);
+      --panel:rgba(14,20,38,0.92); --good:#45d98f; --warn:#ffbf69; --bad:#ff6f7d;
+      --accent:#7c5cff; --cyan:#3fd7ff;
+    }
+    *{box-sizing:border-box} html,body{height:100%}
+    body{
+      margin:0;font-family:Inter,ui-sans-serif,system-ui,-apple-system,Segoe UI,Roboto,sans-serif;color:var(--text);
+      background:
+        radial-gradient(900px 500px at 50% 45%, rgba(88,54,180,0.30) 0%, transparent 60%),
+        radial-gradient(700px 350px at 50% 52%, rgba(53,208,255,0.10) 0%, transparent 65%),
+        radial-gradient(1200px 700px at 50% 0%, #151a3a 0%, transparent 55%),
+        linear-gradient(180deg,#050812 0%,#090d19 100%);
+      overflow:hidden;
+    }
+    .topbar{position:fixed;top:0;left:0;right:0;height:72px;display:flex;align-items:center;justify-content:space-between;padding:0 28px;z-index:20}
+    .brand{font-size:15px;font-weight:700;letter-spacing:.22em;color:#dfe7ff;display:flex;align-items:center;gap:10px}
+    .brand-dot{width:8px;height:8px;border-radius:50%;background:var(--good);box-shadow:0 0 12px var(--good)}
+    .top-right{display:flex;align-items:center;gap:12px}
+    .mode-pill{font-size:11px;color:#c9d7f2;border:1px solid var(--line);padding:8px 12px;border-radius:999px;background:rgba(255,255,255,0.03);letter-spacing:.04em}
+    .icon-btn{width:44px;height:44px;border-radius:12px;border:1px solid var(--line);background:rgba(255,255,255,0.03);color:#dbe5ff;cursor:pointer;display:flex;align-items:center;justify-content:center;backdrop-filter:blur(8px)}
+    .icon-btn:hover{background:rgba(255,255,255,0.07);border-color:rgba(140,170,255,0.35)}
+    .icon-btn svg{width:20px;height:20px}
+    .main{height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;position:relative;padding:24px}
+    .orb-wrap{position:relative;width:360px;height:360px;display:flex;align-items:center;justify-content:center}
+    .glow{position:absolute;inset:-70px;border-radius:50%;background:radial-gradient(circle,rgba(124,92,255,0.45) 0%,rgba(53,208,255,0.16) 30%,transparent 68%);filter:blur(24px);animation:pulse 4s ease-in-out infinite}
+    .ring{position:absolute;border-radius:50%;border:1px solid rgba(130,160,255,0.25)}
+    .r1{width:360px;height:360px;animation:spin 24s linear infinite;box-shadow:0 0 25px rgba(124,92,255,0.12),inset 0 0 25px rgba(53,208,255,0.05)}
+    .r2{width:270px;height:270px;border-color:rgba(80,210,255,0.28);animation:spinR 16s linear infinite}
+    .r3{width:185px;height:185px;border-color:rgba(170,140,255,0.28);animation:spin 10s linear infinite}
+    .r4{width:430px;height:430px;border-color:rgba(120,140,255,0.08);animation:spinR 40s linear infinite}
+    .ring::before{content:'';position:absolute;top:-5px;left:50%;transform:translateX(-50%);width:10px;height:10px;border-radius:50%;background:#9adfff;box-shadow:0 0 14px #9adfff}
+    .r2::before{width:8px;height:8px;top:-4px;background:#d0a6ff;box-shadow:0 0 12px #d0a6ff}
+    .r3::before{width:6px;height:6px;top:-3px;background:#7affdf;box-shadow:0 0 10px #7affdf}
+    .r4::before{width:5px;height:5px;top:-3px;background:#8aa2ff;box-shadow:0 0 8px #8aa2ff;opacity:.6}
+    .core{width:150px;height:150px;border-radius:50%;background:radial-gradient(circle at 35% 35%,#e9fbff 0%,#8de8ff 10%,#5f86ff 28%,#5a35c9 52%,#1a103f 75%,#080714 100%);box-shadow:0 0 35px rgba(124,92,255,0.75),0 0 90px rgba(53,208,255,0.35),inset 0 0 35px rgba(255,255,255,0.25);position:relative;animation:breathe 3.8s ease-in-out infinite;transition:all .4s ease}
+    .core::after{content:'';position:absolute;inset:22px;border-radius:50%;background:radial-gradient(circle at 35% 35%,rgba(255,255,255,0.95),rgba(255,255,255,0.0) 62%)}
+    .core.working{box-shadow:0 0 55px rgba(63,215,255,0.95),0 0 130px rgba(124,92,255,0.5),inset 0 0 35px rgba(255,255,255,0.25);filter:saturate(1.25)}
+    .core.approval{box-shadow:0 0 55px rgba(255,191,105,0.95),0 0 130px rgba(255,140,80,0.35),inset 0 0 35px rgba(255,255,255,0.25)}
+    .core.error{box-shadow:0 0 55px rgba(255,111,125,0.95),0 0 130px rgba(255,80,100,0.25),inset 0 0 35px rgba(255,255,255,0.25)}
+    .wordmark{margin-top:30px;font-size:36px;font-weight:300;letter-spacing:.55em;text-indent:.55em;color:#f0f4ff}
+    .status{margin-top:16px;font-size:14px;color:var(--muted);letter-spacing:.04em;min-height:20px;text-align:center;padding:0 24px}
+    .substatus{margin-top:8px;font-size:12px;color:#7f8eaf;min-height:16px;text-align:center}
+    .command-bar{margin-top:30px;width:min(680px,calc(100vw - 48px));display:flex;gap:10px;padding:10px;background:rgba(255,255,255,0.03);border:1px solid var(--line);border-radius:18px;backdrop-filter:blur(10px);box-shadow:0 10px 30px rgba(0,0,0,0.2)}
+    .command-bar input{flex:1;background:transparent;border:none;color:var(--text);padding:12px 10px;font-size:15px;outline:none}
+    .command-bar input::placeholder{color:#7f8ca8}
+    .send{width:46px;height:46px;border-radius:14px;border:none;background:linear-gradient(135deg,#6f56ff,#4f8dff);color:white;cursor:pointer;display:flex;align-items:center;justify-content:center}
+    .send:hover{filter:brightness(1.08)}
+    .mini-actions{margin-top:14px;display:flex;gap:10px;align-items:center;justify-content:center;flex-wrap:wrap}
+    .mini{font-size:12px;color:#b9c8e6;background:rgba(255,255,255,0.03);border:1px solid rgba(255,255,255,0.06);padding:8px 12px;border-radius:999px;cursor:pointer}
+    .mini:hover{border-color:rgba(140,170,255,0.35)}
+    .overlay{position:fixed;inset:0;background:rgba(3,6,14,0.45);opacity:0;pointer-events:none;transition:opacity .25s ease;z-index:30}
+    .overlay.open{opacity:1;pointer-events:auto}
+    .drawer{position:fixed;top:0;right:0;bottom:0;width:min(560px,calc(100vw - 24px));background:var(--panel);border-left:1px solid var(--line);backdrop-filter:blur(14px);transform:translateX(100%);transition:transform .28s ease;z-index:40;display:flex;flex-direction:column}
+    .drawer.open{transform:translateX(0)}
+    .drawer-head{padding:20px 22px;border-bottom:1px solid var(--line);display:flex;align-items:center;justify-content:space-between}
+    .drawer-head h2{margin:0;font-size:16px;letter-spacing:.06em;text-transform:uppercase;color:#dbe6ff}
+    .close-btn{background:none;border:none;color:#c7d3ef;font-size:24px;cursor:pointer;padding:4px 8px}
+    .drawer-body{padding:18px 22px;overflow:auto}
+    .section{margin-bottom:22px}.section h4{margin:0 0 10px 0;font-size:12px;color:#b9c8ea;text-transform:uppercase;letter-spacing:.08em}
+    .muted{color:var(--muted);font-size:13px;line-height:1.5}
+    .btns{display:flex;gap:10px;flex-wrap:wrap;margin-top:10px}
+    button.action{background:linear-gradient(135deg,#6f56ff,#4f8dff);color:white;border:none;padding:12px 16px;border-radius:12px;font-weight:700;cursor:pointer}
+    button.action.secondary{background:#1a2442;border:1px solid #34426b}
+    button.action.warn{background:linear-gradient(135deg,#d08a32,#d96d43)}
+    button.action.danger{background:#6d2630;border:1px solid #a04855}
+    .card{background:rgba(255,255,255,0.03);border:1px solid rgba(255,255,255,0.06);border-radius:12px;padding:12px;margin-top:10px}
+    .kv{display:grid;grid-template-columns:100px 1fr;gap:8px 10px;font-size:13px}.k{color:var(--muted)}
+    .log{background:#0a1020;border:1px solid rgba(255,255,255,0.06);border-radius:12px;padding:10px 12px;max-height:260px;overflow:auto;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:12px;line-height:1.55}
+    .log-line{padding:5px 0;border-bottom:1px solid rgba(255,255,255,0.04)} .log-line:last-child{border-bottom:none}
+    .t{color:#7f8fb0}.ty{color:#8fd7ff}.ok{color:#7ee2a8}.bad{color:#ff9aa7}
+    .pill{display:inline-block;padding:3px 8px;border-radius:999px;font-size:11px;background:#243055;text-transform:uppercase}
+    .pill.completed{background:rgba(69,217,143,0.18);color:#9ef0c9}.pill.failed{background:rgba(255,111,125,0.18);color:#ffb3bc}.pill.awaiting_approval{background:rgba(255,191,105,0.18);color:#ffd7a1}
+    .health-row{display:flex;justify-content:space-between;gap:10px;padding:7px 0;border-bottom:1px solid rgba(255,255,255,0.05);font-size:13px}
+    .health-row:last-child{border-bottom:none}
+    .hud{margin-top:18px;display:flex;gap:10px;flex-wrap:wrap;justify-content:center}
+    .hud-item{font-size:11px;color:#b9c8e6;background:rgba(255,255,255,0.03);border:1px solid rgba(255,255,255,0.06);padding:8px 12px;border-radius:999px;letter-spacing:.04em}
+    .hud-item b{color:#eef4ff;margin-left:6px}
+    .mic{width:46px;height:46px;border-radius:14px;border:1px solid rgba(255,255,255,0.08);background:rgba(255,255,255,0.04);color:#dbe5ff;cursor:pointer;display:flex;align-items:center;justify-content:center}
+    .mic.listening{background:rgba(255,111,125,0.18);border-color:rgba(255,111,125,0.5);box-shadow:0 0 18px rgba(255,111,125,0.25)}
+    @keyframes spin{from{transform:rotate(0deg)}to{transform:rotate(360deg)}}
+    @keyframes spinR{from{transform:rotate(360deg)}to{transform:rotate(0deg)}}
+    @keyframes pulse{0%,100%{transform:scale(0.96);opacity:.7}50%{transform:scale(1.04);opacity:1}}
+    @keyframes breathe{0%,100%{transform:scale(0.96)}50%{transform:scale(1.04)}}
+  </style>
+</head>
+<body>
+  <div class="topbar">
+    <div class="brand"><span class="brand-dot" id="healthDot"></span>VICTUS</div>
+    <div class="top-right">
+      <div class="mode-pill" id="voicePill" onclick="toggleVoice()" style="cursor:pointer">VOICE OFF</div>
+      <div class="mode-pill" id="modePill">SMART MODE</div>
+      <button class="icon-btn" onclick="toggleSettings(true)" aria-label="Settings" title="Settings">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+          <circle cx="12" cy="12" r="3"></circle>
+          <path d="M19.4 15a1 1 0 0 0 .2 1.8l.1.1a2 2 0 0 1-2.8 2.8l-.1-.1a1 1 0 0 0-1.8.2 1 1 0 0 0-.2.6V21a2 2 0 0 1-4 0v-.1a1 1 0 0 0-1.8-.2 1 1 0 0 0-1.8-.2l-.1.1a2 2 0 0 1-2.8-2.8l.1-.1a1 1 0 0 0-.2-1.8 1 1 0 0 0-.6-.2H3a2 2 0 0 1 0-4h.1a1 1 0 0 0 .2-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1 1 0 0 0 1.8-.2 1 1 0 0 0 .2-.6V3a2 2 0 0 1 4 0v.1a1 1 0 0 0 1.8.2 1 1 0 0 0 1.8.2l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1 1 0 0 0 .2 1.8 1 1 0 0 0 .6.2H21a2 2 0 0 1 0 4h-.1a1 1 0 0 0-.5.2z"></path>
+        </svg>
+      </button>
+    </div>
+  </div>
+
+  <main class="main">
+    <div class="orb-wrap">
+      <div class="glow"></div>
+      <div class="ring r4"></div>
+      <div class="ring r1"></div>
+      <div class="ring r2"></div>
+      <div class="ring r3"></div>
+      <div class="core" id="core"></div>
+    </div>
+    <div class="wordmark">VICTUS</div>
+    <div class="status" id="statusText">Online. Ready for your command.</div>
+    <div class="substatus" id="subStatus">Personal AI control core • discuss, plan, build, debug</div>
+
+    <div class="hud">
+      <div class="hud-item">CORE<b id="hudCore">ONLINE</b></div>
+      <div class="hud-item">AGENTS<b id="hudAgents">0</b></div>
+      <div class="hud-item">TASKS<b id="hudTasks">0</b></div>
+      <div class="hud-item">MEMORY<b id="hudMemory">0</b></div>
+    </div>
+
+    <div class="command-bar">
+      <input id="instruction" type="text" placeholder="Talk to Victus... (discuss / plan / search / build / fix)" />
+      <button class="mic" id="micBtn" onclick="toggleMic()" title="Voice input">
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"></path><path d="M19 10v2a7 7 0 0 1-14 0v-2"></path><line x1="12" y1="19" x2="12" y2="23"></line><line x1="8" y1="23" x2="16" y2="23"></line></svg>
+      </button>
+      <button class="send" onclick="planTask()" id="planBtn" title="Send">
+        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="22" y1="2" x2="11" y2="13"></line><polygon points="22 2 15 22 11 13 2 9 22 2"></polygon></svg>
+      </button>
+    </div>
+    <div class="mini-actions">
+      <div class="mini" onclick="runNext()">Run next step</div>
+      <div class="mini" onclick="planTests()">Run tests</div>
+      <div class="mini" onclick="selfHeal()">Self-heal</div>
+      <div class="mini" onclick="quickArmy()">Army mission</div>
+      <div class="mini" onclick="toggleSettings(true); setTimeout(()=>document.getElementById('chatInput').focus(),200)">Open chat</div>
+    </div>
+  </main>
+
+  <div class="overlay" id="overlay" onclick="toggleSettings(false)"></div>
+  <aside class="drawer" id="drawer">
+    <div class="drawer-head">
+      <h2>Settings / Control</h2>
+      <button class="close-btn" onclick="toggleSettings(false)" aria-label="Close">×</button>
+    </div>
+    <div class="drawer-body">
+      <div class="section">
+        <h4>Chat with Victus (discuss / solve)</h4>
+        <div class="card" id="chatBox" style="max-height:260px;overflow:auto;margin-bottom:10px"><div class="muted">Start a discussion. Victus can plan, research, debug, and guide.</div></div>
+        <div style="display:flex;gap:10px">
+          <input id="chatInput" type="text" placeholder="Discuss your project/problem..." style="flex:1;background:#0b1222;color:var(--text);border:1px solid #2a3558;padding:12px 14px;border-radius:12px;font-size:14px;outline:none" />
+          <button class="action" id="chatBtn" onclick="sendChat()">Send</button>
+        </div>
+        <div class="muted" style="margin-top:8px">Tip: ask "how should we build X?" or "debug this error..." or "search best library for..."</div>
+      </div>
+
+      <div class="section">
+        <h4>Command</h4>
+        <div class="muted" style="margin-bottom:10px">Main screen stays minimal. Control everything from here or use the command bar.</div>
+        <div class="btns">
+          <button class="action secondary" id="runBtn" onclick="runNext()">Run next step</button>
+          <button class="action secondary" id="runAutoBtn" onclick="runAuto()">Run auto (safe)</button>
+          <button class="action warn" id="approveBtn" onclick="approveStep()">Approve pending</button>
+          <button class="action secondary" id="rejectBtn" onclick="rejectStep()">Reject pending</button>
+          <button class="action secondary" id="repairBtn" onclick="repairPlan()">Repair plan</button>
+          <button class="action secondary" id="rerunBtn" onclick="rerunPlan()">Rerun failed</button>
+          <button class="action secondary" id="patchProposalBtn" onclick="patchProposalPlan()">Patch proposal</button>
+          <button class="action secondary" id="selfHealBtn" onclick="selfHeal()">Self-heal</button>
+          <button class="action secondary" onclick="refreshAll()">Refresh</button>
+          <button class="action danger" id="killBtn" onclick="toggleKill()">Kill switch</button>
+        </div>
+        <div class="muted" id="actionHint" style="margin-top:10px">Examples: <code>read README.md</code> · <code>search EventStore</code> · <code>run git status</code> · <code>run tests</code> · <code>write notes.txt :: hello</code> · <code>Repair plan</code> after a failure</div>
+        <div class="card" style="margin-top:14px">
+          <div style="font-size:12px;color:#b9c8ea;text-transform:uppercase;letter-spacing:.08em;margin-bottom:10px">Write file (approval required)</div>
+          <input id="writePath" type="text" placeholder="path (e.g. notes/hello.txt)" style="width:100%;margin-bottom:10px;background:#0b1222;color:var(--text);border:1px solid #2a3558;padding:12px 14px;border-radius:12px;font-size:14px;outline:none" />
+          <textarea id="writeContent" placeholder="File content..." style="width:100%;min-height:120px;background:#0b1222;color:var(--text);border:1px solid #2a3558;padding:12px 14px;border-radius:12px;font-size:13px;outline:none;resize:vertical;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace"></textarea>
+          <div class="btns"><button class="action secondary" onclick="planWrite()">Plan write (needs approval)</button></div>
+          <div class="muted" style="margin-top:8px">Victus will create a plan, then ask for permission before writing.</div>
+        </div>
+        <div class="card" style="margin-top:14px">
+          <div style="font-size:12px;color:#b9c8ea;text-transform:uppercase;letter-spacing:.08em;margin-bottom:10px">Patch file (approval required)</div>
+          <input id="patchPath" type="text" placeholder="path (e.g. src/victus/service.py)" style="width:100%;margin-bottom:10px;background:#0b1222;color:var(--text);border:1px solid #2a3558;padding:12px 14px;border-radius:12px;font-size:14px;outline:none" />
+          <textarea id="patchOld" placeholder="Old text (exact match)..." style="width:100%;min-height:90px;background:#0b1222;color:var(--text);border:1px solid #2a3558;padding:12px 14px;border-radius:12px;font-size:13px;outline:none;resize:vertical;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace"></textarea>
+          <textarea id="patchNew" placeholder="New text..." style="width:100%;min-height:90px;margin-top:10px;background:#0b1222;color:var(--text);border:1px solid #2a3558;padding:12px 14px;border-radius:12px;font-size:13px;outline:none;resize:vertical;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace"></textarea>
+          <div class="btns"><button class="action secondary" onclick="planPatch()">Plan patch (needs approval)</button></div>
+          <div class="muted" style="margin-top:8px">Exact replace with approval + diff preview. Use for precise coding edits.</div>
+        </div>
+      </div>
+
+      <div class="section">
+        <h4>Brain</h4>
+        <div class="card" id="brainBox"><div class="muted">Loading...</div></div>
+        <div class="card" id="agentsBox" style="margin-top:10px"><div class="muted">Loading agents...</div></div>
+      </div>
+
+      <div class="section">
+        <h4>System Health</h4>
+        <div class="card" id="healthBox"><div class="muted">Loading...</div></div>
+      </div>
+
+      <div class="section">
+        <h4>Current Task</h4>
+        <div class="card">
+          <div class="kv">
+            <div class="k">Task</div><div id="selTask">—</div>
+            <div class="k">Agent</div><div id="selAgent">—</div>
+            <div class="k">Status</div><div id="selStatus">—</div>
+            <div class="k">Next</div><div id="selNext">—</div>
+            <div class="k">Awaiting</div><div id="selAwaiting">—</div>
+          </div>
+        </div>
+        <div class="card" id="stepsBox"><div class="muted">No task selected.</div></div>
+      </div>
+
+      <div class="section">
+        <h4>Approval Preview</h4>
+        <div class="card" id="approvalBox"><div class="muted">No pending approval.</div></div>
+      </div>
+
+      <div class="section">
+        <h4>Recent Tasks</h4>
+        <div id="taskList" class="muted">No tasks yet.</div>
+      </div>
+
+      <div class="section">
+        <h4>Last Output</h4>
+        <div class="log" id="lastOutput" style="max-height:180px"><div class="muted">No output yet.</div></div>
+      </div>
+
+      <div class="section">
+        <h4>Project Profile (brain context)</h4>
+        <div class="card" id="profileBox"><div class="muted">Loading profile...</div></div>
+      </div>
+
+      <div class="section">
+        <h4>Memory (recent)</h4>
+        <div class="log" id="memoryLog" style="max-height:180px"><div class="muted">No memory yet.</div></div>
+      </div>
+
+      <div class="section">
+        <h4>Live Events / Audit</h4>
+        <div class="log" id="log"><div class="muted">No events yet.</div></div>
+      </div>
+
+      <div class="section">
+        <h4>Brain Rules</h4>
+        <div class="muted">Smart mode: read/plan can run automatically, risky actions need permission, irreversible actions require exact payload-bound approval lease. Kill switch stops execution.</div>
+      </div>
+    </div>
+  </aside>
+
+<script>
+let selectedTaskId = null;
+let selectedTask = null;
+let lastTasks = [];
+let lastOutput = null;
+
+function toggleSettings(open) {
+  document.getElementById('overlay').classList.toggle('open', open);
+  document.getElementById('drawer').classList.toggle('open', open);
+  if (open) refreshAll();
+}
+async function api(path, opts={}) {
+  const res = await fetch(path, { headers: {'Content-Type':'application/json'}, ...opts });
+  const text = await res.text();
+  try { return JSON.parse(text); } catch { return { raw: text }; }
+}
+function esc(s) { return String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+function setStatus(text, mode='idle', sub=null) {
+  document.getElementById('statusText').textContent = text;
+  if (sub !== null) document.getElementById('subStatus').textContent = sub;
+  const core = document.getElementById('core');
+  core.className = 'core' + (mode === 'working' ? ' working' : mode === 'approval' ? ' approval' : mode === 'error' ? ' error' : '');
+}
+let recognition = null;
+let listening = false;
+let voiceEnabled = false;
+function toggleVoice() {
+  voiceEnabled = !voiceEnabled;
+  document.getElementById('voicePill').textContent = voiceEnabled ? 'VOICE ON' : 'VOICE OFF';
+  if (!voiceEnabled && window.speechSynthesis) window.speechSynthesis.cancel();
+}
+function speak(text) {
+  if (!voiceEnabled || !window.speechSynthesis) return;
+  const t = String(text || '').replace(/https?:\/\/\S+/g, '').slice(0,500);
+  if (!t.trim()) return;
+  window.speechSynthesis.cancel();
+  const u = new SpeechSynthesisUtterance(t);
+  u.rate = 1; u.pitch = 1;
+  window.speechSynthesis.speak(u);
+}
+function toggleMic() {
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!SR) { setStatus('Voice input not supported in this browser.', 'error', 'Type your command instead.'); return; }
+  if (!recognition) {
+    recognition = new SR();
+    recognition.lang = 'en-US';
+    recognition.interimResults = false;
+    recognition.maxAlternatives = 1;
+    recognition.onresult = (e) => {
+      const text = e.results?.[0]?.[0]?.transcript || '';
+      const input = document.getElementById('instruction');
+      input.value = text;
+      setStatus('Voice captured.', 'idle', 'Press send to plan, or edit the command.');
+    };
+    recognition.onerror = () => { listening = false; document.getElementById('micBtn').classList.remove('listening'); };
+    recognition.onend = () => { listening = false; document.getElementById('micBtn').classList.remove('listening'); };
+  }
+  if (listening) { recognition.stop(); return; }
+  listening = true;
+  document.getElementById('micBtn').classList.add('listening');
+  setStatus('Listening...', 'working', 'Speak your command.');
+  recognition.start();
+}
+async function loadStatus() {
+  try {
+    const s = await api('/status');
+    document.getElementById('hudCore').textContent = s.ok ? 'ONLINE' : 'ERROR';
+    document.getElementById('hudAgents').textContent = (s.agents || []).length;
+    document.getElementById('hudTasks').textContent = `${s.tasks_active || 0}/${s.tasks_total || 0}`;
+    document.getElementById('hudMemory').textContent = s.memory_observations || 0;
+    document.getElementById('subStatus').textContent = `Personal AI control core • ${ (s.agents||[]).length } agents online • workspace connected`;
+  } catch (e) {}
+}
+async function loadHealth() {
+  try {
+    const d = await api('/doctor');
+    const ok = !!d.ok;
+    const dot = document.getElementById('healthDot');
+    dot.style.background = ok ? 'var(--good)' : 'var(--bad)';
+    dot.style.boxShadow = `0 0 12px ${ok ? 'var(--good)' : 'var(--bad)'}`;
+    const box = document.getElementById('healthBox');
+    const checks = d.checks || [];
+    box.innerHTML = checks.map(c => `<div class="health-row"><span>${c.ok ? '✅' : '❌'} ${esc(c.name)}</span><span class="muted">${esc(c.detail)}</span></div>`).join('') || '<div class="muted">No health data.</div>';
+    const kill = checks.find(c => c.name === 'kill-switch');
+    document.getElementById('modePill').textContent = (kill && !kill.ok) ? 'KILL SWITCH ON' : 'SMART MODE';
+  } catch (e) {
+    document.getElementById('healthDot').style.background = 'var(--bad)';
+  }
+}
+async function loadBrain() {
+  try {
+    const b = await api('/brain');
+    const mode = b.gateway_ready
+      ? `LLM planner (${esc(b.provider || 'openai_compatible')})`
+      : 'Rule planner (deterministic fallback)';
+    document.getElementById('brainBox').innerHTML = [
+      `<div class="row"><span>Planner</span><span class="val">${mode}</span></div>`,
+      `<div class="row"><span>Model</span><span class="val" style="font-size:12px">${esc(b.model || 'none')}</span></div>`,
+      `<div class="row"><span>Provider</span><span class="val">${esc(b.provider || 'local')}</span></div>`,
+      `<div class="row"><span>Endpoint</span><span class="val" style="font-size:12px">${esc(b.base_url || 'n/a')}</span></div>`,
+      `<div class="row"><span>LLM enabled</span><span class="val">${b.llm_enabled ? 'Yes' : 'No (local-first fallback)'}</span></div>`,
+      `<div class="row"><span>Config</span><span class="val">${b.config_loaded ? 'Loaded' : 'Not found'}</span></div>`,
+      `<div class="row"><span>Workspace</span><span class="val" style="font-size:12px">${esc(b.workspace_root || '')}</span></div>`
+    ].join('');
+  } catch (e) {
+    document.getElementById('brainBox').innerHTML = '<div class="muted">Brain status unavailable.</div>';
+  }
+}
+async function loadProfile() {
+  try {
+    const d = await api('/profile');
+    const p = d.profile || {};
+    document.getElementById('profileBox').innerHTML = [
+      `<div class="row"><span>Name</span><span class="val">${esc(p.name || '')}</span></div>`,
+      `<div class="row"><span>Stack</span><span class="val">${esc((p.stack||[]).join(', '))}</span></div>`,
+      `<div class="row"><span>Test cmd</span><span class="val" style="font-size:12px">${esc(p.test_command || '')}</span></div>`,
+      `<div class="row"><span>Key paths</span><span class="val" style="font-size:12px">${esc((p.key_paths||[]).join(', '))}</span></div>`,
+      `<div class="row"><span>Preferences</span><span class="val" style="font-size:12px">${esc((p.preferences||[]).join(', '))}</span></div>`,
+    ].join('');
+  } catch (e) {
+    document.getElementById('profileBox').innerHTML = '<div class="muted">Profile unavailable.</div>';
+  }
+}
+async function loadChat() {
+  try {
+    const d = await api('/chat_history');
+    const items = d.items || [];
+    const box = document.getElementById('chatBox');
+    if (!items.length) { box.innerHTML = '<div class="muted">Start a discussion. Victus can plan, research, debug, and guide.</div>'; return; }
+    box.innerHTML = items.map(m => {
+      const role = m.kind === 'chat_user' ? 'You' : 'Victus';
+      const color = m.kind === 'chat_user' ? '#8fd3ff' : '#9ff2c7';
+      const text = String(m.text || '').replace(/^user:\s*/,'').replace(/^assistant:\s*/,'');
+      return `<div style="margin:8px 0"><div style="font-size:11px;color:${color};margin-bottom:4px">${role}</div><div style="white-space:pre-wrap;font-size:13px;line-height:1.55">${esc(text)}</div></div>`;
+    }).join('');
+    box.scrollTop = box.scrollHeight;
+  } catch (e) {
+    document.getElementById('chatBox').innerHTML = '<div class="muted">Chat unavailable.</div>';
+  }
+}
+async function sendChat() {
+  const input = document.getElementById('chatInput');
+  const msg = input.value.trim();
+  if (!msg) return;
+  document.getElementById('chatBtn').disabled = true;
+  setStatus('Victus is thinking...', 'working', 'Discussing and solving.');
+  try {
+    const d = await api('/chat', {method:'POST', body: JSON.stringify({message: msg, task_id: selectedTaskId})});
+    input.value = '';
+    await loadChat();
+    await loadMemory();
+    speak(d.reply || '');
+    setStatus('Victus replied.', 'idle', d.mode ? `Mode: ${d.mode}` : 'Ready.');
+  } finally {
+    document.getElementById('chatBtn').disabled = false;
+  }
+}
+async function loadMemory() {
+  try {
+    const d = await api('/memory');
+    const items = d.items || [];
+    const box = document.getElementById('memoryLog');
+    if (!items.length) { box.innerHTML = '<div class="muted">No memory yet.</div>'; return; }
+    box.innerHTML = items.map(m => `<div class="log-line"><span class="t">${esc(m.at || '')}</span> <span class="ok">${esc(m.kind || '')}</span> <span class="muted">— ${esc(m.text || '')}</span></div>`).join('');
+  } catch (e) {
+    document.getElementById('memoryLog').innerHTML = '<div class="muted">Memory unavailable.</div>';
+  }
+}
+async function loadAgents() {
+  try {
+    const d = await api('/agents');
+    const agents = d.agents || [];
+    document.getElementById('agentsBox').innerHTML = agents.map(a => `
+      <div style="padding:8px 0;border-bottom:1px solid rgba(255,255,255,0.05)">
+        <div style="font-size:13px;font-weight:700">${esc(a.title || a.name)} <span class="muted">(${esc(a.name)})</span></div>
+        <div class="muted" style="font-size:12px;margin-top:4px">${esc(a.description || '')}</div>
+      </div>`).join('') || '<div class="muted">No agents.</div>';
+  } catch (e) {
+    document.getElementById('agentsBox').innerHTML = '<div class="muted">Agents unavailable.</div>';
+  }
+}
+async function loadTasks() {
+  const d = await api('/tasks');
+  lastTasks = d.tasks || [];
+  const box = document.getElementById('taskList');
+  if (!lastTasks.length) { box.innerHTML = '<div class="muted">No tasks yet.</div>'; return; }
+  box.innerHTML = lastTasks.slice().reverse().map(t => `
+    <div class="card" style="cursor:pointer" onclick="selectTask('${esc(t.task_id)}')">
+      <div style="display:flex;justify-content:space-between;gap:10px;align-items:center;">
+        <div style="font-size:12px;color:#c7d5f2;font-weight:700">${esc(t.task_id)}</div>
+        <span class="pill ${esc(t.status)}">${esc(t.status)}</span>
+      </div>
+      <div class="muted" style="margin-top:6px">${esc(t.instruction || '')}</div>
+      <div class="muted" style="margin-top:4px;font-size:11px">agent: ${esc(t.agent || 'boss')}</div>
+    </div>`).join('');
+  if (!selectedTaskId && lastTasks.length) selectTask(lastTasks[lastTasks.length-1].task_id);
+}
+async function selectTask(id) { selectedTaskId = id; await loadTaskDetail(); await loadEvents(); await loadApproval(); }
+async function loadTaskDetail() {
+  if (!selectedTaskId) return;
+  const d = await api('/tasks/' + encodeURIComponent(selectedTaskId));
+  selectedTask = d.task; if (!selectedTask) return;
+  document.getElementById('selTask').textContent = selectedTask.task_id;
+  document.getElementById('selAgent').textContent = selectedTask.agent || 'boss';
+  document.getElementById('selStatus').innerHTML = `<span class="pill ${esc(selectedTask.status)}">${esc(selectedTask.status)}</span>`;
+  document.getElementById('selAwaiting').textContent = (selectedTask.awaiting && selectedTask.awaiting.length) ? selectedTask.awaiting.join(', ') : '—';
+  const next = (selectedTask.steps || []).find(s => !(selectedTask.completed||[]).includes(s.id) && !(selectedTask.failed||[]).includes(s.id) && !(selectedTask.awaiting||[]).includes(s.id) && (s.depends_on||[]).every(d => (selectedTask.completed||[]).includes(d)));
+  document.getElementById('selNext').textContent = next ? `${next.id} (${next.capability})` : '—';
+  const steps = (selectedTask.steps || []).map(s => {
+    let st = 'pending';
+    if ((selectedTask.completed||[]).includes(s.id)) st = 'completed';
+    else if ((selectedTask.failed||[]).includes(s.id)) st = 'failed';
+    else if ((selectedTask.awaiting||[]).includes(s.id)) st = 'awaiting approval';
+    return `<div style="padding:8px 0;border-bottom:1px solid rgba(255,255,255,0.05)">
+      <div style="font-size:13px;font-weight:600">${esc(s.id)} — ${esc(s.capability)} <span class="muted">(${esc(st)})</span></div>
+      <div class="muted" style="font-size:12px;margin-top:4px">${esc(s.resource)}</div></div>`;
+  }).join('');
+  document.getElementById('stepsBox').innerHTML = steps || '<div class="muted">No steps.</div>';
+  if (selectedTask.status === 'awaiting_approval') setStatus('Permission needed.', 'approval', 'Open settings or click Approve pending.');
+  else if (selectedTask.status === 'completed') setStatus('Task completed.', 'idle', 'Ready for the next instruction.');
+  else if (selectedTask.status === 'failed') setStatus('Task failed.', 'error', selectedTask.error || 'Check the audit log.');
+  else if (selectedTask.status === 'running') setStatus('Plan ready.', 'idle', 'Run the next step when you want.');
+  else setStatus('Online. Waiting for instruction.', 'idle', 'Local core connected • backend handles execution');
+}
+async function loadApproval() {
+  const box = document.getElementById('approvalBox');
+  if (!selectedTaskId) { box.innerHTML = '<div class="muted">No pending approval.</div>'; return; }
+  const d = await api('/approvals/' + encodeURIComponent(selectedTaskId));
+  const pending = d.pending || [];
+  if (!pending.length) { box.innerHTML = '<div class="muted">No pending approval.</div>'; return; }
+  const p = pending[pending.length-1].payload || {};
+  const actionPayload = p.payload || {};
+  const reasons = (p.reasons || []).map(r => `<li>${esc(r)}</li>`).join('');
+  let preview = '';
+  if (actionPayload.input && actionPayload.input.old !== undefined && actionPayload.input.new !== undefined) {
+    preview = `
+      <div style="margin-top:10px"><div class="muted" style="margin-bottom:6px">Patch preview (exact replace)</div>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
+          <div><div class="muted" style="margin-bottom:6px">Old</div><pre style="margin:0;white-space:pre-wrap;word-break:break-word;background:#2a1218;padding:10px;border-radius:10px;max-height:180px;overflow:auto">${esc(String(actionPayload.input.old).slice(0,4000))}</pre></div>
+          <div><div class="muted" style="margin-bottom:6px">New</div><pre style="margin:0;white-space:pre-wrap;word-break:break-word;background:#102417;padding:10px;border-radius:10px;max-height:180px;overflow:auto">${esc(String(actionPayload.input.new).slice(0,4000))}</pre></div>
+        </div>
+      </div>`;
+  } else if (actionPayload.input && actionPayload.input.content !== undefined) {
+    preview = `<div style="margin-top:10px"><div class="muted" style="margin-bottom:6px">Content preview</div><pre style="margin:0;white-space:pre-wrap;word-break:break-word;background:#0a1020;padding:10px;border-radius:10px;max-height:180px;overflow:auto">${esc(String(actionPayload.input.content).slice(0,4000))}</pre></div>`;
+  } else if (actionPayload.input && actionPayload.input.command !== undefined) {
+    preview = `<div style="margin-top:10px"><div class="muted" style="margin-bottom:6px">Command (argv will be validated, no shell)</div><pre style="margin:0;white-space:pre-wrap;word-break:break-word;background:#0a1020;padding:10px;border-radius:10px;max-height:180px;overflow:auto">${esc(String(actionPayload.input.command))}</pre></div>`;
+  } else if (actionPayload.input) {
+    preview = `<div style="margin-top:10px"><div class="muted" style="margin-bottom:6px">Input</div><pre style="margin:0;white-space:pre-wrap;word-break:break-word;background:#0a1020;padding:10px;border-radius:10px;max-height:180px;overflow:auto">${esc(JSON.stringify(actionPayload.input, null, 2))}</pre></div>`;
+  }
+  box.innerHTML = `
+    <div class="kv">
+      <div class="k">Step</div><div>${esc(p.step_id || '')}</div>
+      <div class="k">Capability</div><div>${esc(p.capability || '')}</div>
+      <div class="k">Resource</div><div>${esc(p.resource || '')}</div>
+      <div class="k">Digest</div><div style="word-break:break-all;font-size:12px">${esc(p.payload_digest || '')}</div>
+    </div>
+    <div style="margin-top:10px"><div class="muted" style="margin-bottom:6px">Why approval is needed</div><ul style="margin:0 0 0 18px;padding:0;color:#d7e2fb;font-size:13px">${reasons || '<li>Policy requires approval</li>'}</ul></div>
+    ${preview}
+    <div class="muted" style="margin-top:10px">Approving will verify the payload-bound lease and then execute this exact action.</div>
+  `;
+}
+
+async function loadEvents() {
+  if (!selectedTaskId) return;
+  const d = await api('/events/' + encodeURIComponent(selectedTaskId));
+  const events = d.events || [];
+  const box = document.getElementById('log');
+  if (!events.length) { box.innerHTML = '<div class="muted">No events yet.</div>'; return; }
+  box.innerHTML = events.map(e => {
+    const bad = e.type.includes('failed') || e.type.includes('rejected');
+    const ok = e.type.includes('completed') || e.type.includes('granted') || e.type === 'task.created';
+    const cls = bad ? 'bad' : (ok ? 'ok' : 'ty');
+    return `<div class="log-line"><span class="t">#${esc(e.seq)}</span> <span class="${cls}">${esc(e.type)}</span> <span class="muted">— ${esc(JSON.stringify(e.payload))}</span></div>`;
+  }).join('');
+  box.scrollTop = box.scrollHeight;
+}
+function renderLastOutput() {
+  const box = document.getElementById('lastOutput');
+  if (!lastOutput) { box.innerHTML = '<div class="muted">No output yet.</div>'; return; }
+  if (typeof lastOutput === 'object' && lastOutput !== null && ('stdout' in lastOutput || 'stderr' in lastOutput || 'exit_code' in lastOutput)) {
+    const exit = lastOutput.exit_code;
+    const ok = lastOutput.ok;
+    box.innerHTML = `
+      <div style="margin-bottom:8px" class="muted">exit=${esc(String(exit))} ok=${esc(String(ok))} ${lastOutput.command ? 'cmd='+esc(String(lastOutput.command)) : ''}</div>
+      ${lastOutput.stdout ? `<div class="muted" style="margin-bottom:4px">stdout</div><pre style="margin:0 0 10px 0;white-space:pre-wrap;word-break:break-word">${esc(String(lastOutput.stdout))}</pre>` : ''}
+      ${lastOutput.stderr ? `<div class="muted" style="margin-bottom:4px">stderr</div><pre style="margin:0;white-space:pre-wrap;word-break:break-word">${esc(String(lastOutput.stderr))}</pre>` : ''}
+    `;
+    return;
+  }
+  if (typeof lastOutput === 'object' && lastOutput !== null && (lastOutput.answer || lastOutput.results)) {
+    const results = (lastOutput.results || []).map(r => `<div style="margin:6px 0"><a href="${esc(r.url||'')}" target="_blank" style="color:#8fd3ff">${esc(r.title||r.url||'')}</a><div class="muted" style="font-size:12px">${esc((r.snippet||'').slice(0,180))}</div></div>`).join('');
+    box.innerHTML = `
+      ${lastOutput.query ? `<div class="muted" style="margin-bottom:8px">Query: ${esc(String(lastOutput.query))}</div>` : ''}
+      ${lastOutput.answer ? `<pre style="margin:0 0 10px 0;white-space:pre-wrap;word-break:break-word">${esc(String(lastOutput.answer).slice(0,4000))}</pre>` : ''}
+      ${results ? `<div class="muted" style="margin-bottom:4px">Sources</div>${results}` : ''}
+    `;
+    return;
+  }
+  box.innerHTML = '<pre style="margin:0;white-space:pre-wrap;word-break:break-word">' + esc(typeof lastOutput === 'string' ? lastOutput : JSON.stringify(lastOutput, null, 2)) + '</pre>';
+}
+async function planWrite() {
+  const path = document.getElementById('writePath').value.trim();
+  const content = document.getElementById('writeContent').value;
+  if (!path) { document.getElementById('actionHint').textContent = 'Enter a file path for write.'; return; }
+  setStatus('Planning write...', 'working', 'Creating a permission-gated write action.');
+  const d = await api('/write_plan', {method:'POST', body: JSON.stringify({path, content})});
+  selectedTaskId = d.task_id;
+  await refreshAll();
+  const src = d.source ? `Planner: ${d.source}. ` : '';
+  const ag = d.agent ? `Agent: ${d.agent.title || d.agent.name}. ` : '';
+  setStatus('Write planned.', 'approval', ag + src + 'Run next step to request permission, then approve.');
+}
+async function planTests() {
+  setStatus('Planning tests...', 'working', 'Creating a test task from project profile.');
+  const d = await api('/test_plan', {method:'POST', body: JSON.stringify({})});
+  selectedTaskId = d.task_id;
+  await refreshAll();
+  const ag = d.agent ? `Agent: ${d.agent.title || d.agent.name}. ` : '';
+  setStatus('Test plan ready.', 'idle', ag + 'Run/approve to execute tests.');
+}
+async function planPatch() {
+  const path = document.getElementById('patchPath').value.trim();
+  const oldText = document.getElementById('patchOld').value;
+  const newText = document.getElementById('patchNew').value;
+  if (!path) { document.getElementById('actionHint').textContent = 'Enter a file path for patch.'; return; }
+  if (!oldText) { document.getElementById('actionHint').textContent = 'Enter old text to replace.'; return; }
+  setStatus('Planning patch...', 'working', 'Creating a permission-gated patch action.');
+  const d = await api('/patch_plan', {method:'POST', body: JSON.stringify({path, old: oldText, new: newText})});
+  selectedTaskId = d.task_id;
+  await refreshAll();
+  const ag = d.agent ? `Agent: ${d.agent.title || d.agent.name}. ` : '';
+  setStatus('Patch planned.', 'approval', ag + 'Review diff preview, then run/approve.');
+}
+async function handleCommand() {
+  const input = document.getElementById('instruction');
+  const text = input.value.trim();
+  if (!text) return;
+  const lower = text.toLowerCase();
+  const isCommand = /^(read |list|search |run |write |patch |replace |test|pytest|lint|git |plan |mission |army |orchestrate |fix|heal|self-heal)/.test(lower) || lower === 'list' || lower === 'test' || lower === 'fix' || lower === 'heal' || lower === 'self-heal';
+  if (!isCommand) {
+    // conversational mode
+    document.getElementById('planBtn').disabled = true;
+    setStatus('Victus is thinking...', 'working', 'Discussing and solving.');
+    try {
+      const d = await api('/chat', {method:'POST', body: JSON.stringify({message: text, task_id: selectedTaskId})});
+      input.value = '';
+      await loadChat(); await loadMemory();
+      toggleSettings(true);
+      speak(d.reply || '');
+      setStatus('Victus replied.', 'idle', d.mode ? `Mode: ${d.mode}` : 'Ready.');
+    } finally { document.getElementById('planBtn').disabled = false; }
+    return;
+  }
+  if (lower.startsWith('army ') || lower.startsWith('orchestrate ')) {
+    const instruction = text.replace(/^(army|orchestrate)\s+/i,'').trim();
+    document.getElementById('planBtn').disabled = true;
+    setStatus('Boss army orchestrating...', 'working', 'Decomposing goal into agent subtasks.');
+    try {
+      const d = await api('/orchestrate', {method:'POST', body: JSON.stringify({instruction})});
+      const last = (d.results || [])[ (d.results||[]).length - 1 ];
+      if (last && last.task_id) selectedTaskId = last.task_id;
+      await refreshAll();
+      const next = (d.next_actions && d.next_actions[0]) ? d.next_actions[0] : d.summary;
+      setStatus(d.ok ? 'Army mission complete.' : 'Army mission needs attention.', d.ok ? 'idle' : 'approval', next);
+      document.getElementById('actionHint').innerHTML = `<pre style="white-space:pre-wrap;margin:0">${esc(JSON.stringify({summary:d.summary, subtasks:d.subtasks, results:(d.results||[]).map(r=>({agent:r.agent,status:r.status,task_id:r.task_id,detail:r.detail}))}, null, 2))}</pre>`;
+      speak(d.summary || '');
+    } finally { document.getElementById('planBtn').disabled = false; }
+    return;
+  }
+  if (lower === 'fix' || lower === 'heal' || lower === 'self-heal' || lower.startsWith('fix ') || lower.startsWith('heal ') || lower.startsWith('self-heal ')) {
+    document.getElementById('planBtn').disabled = true;
+    setStatus('Self-heal running...', 'working', 'Running tests / building patch proposal.');
+    try {
+      const body = {};
+      if (selectedTaskId) body.task_id = selectedTaskId;
+      const maybeCmd = text.replace(/^(fix|heal|self-heal)\s*/i,'').trim();
+      if (maybeCmd && maybeCmd.toLowerCase() !== 'tests') body.command = maybeCmd;
+      const d = await api('/self_heal', {method:'POST', body: JSON.stringify(body)});
+      if (d.task_id) selectedTaskId = d.task_id;
+      if (d.proposal && d.proposal.task_id) selectedTaskId = d.proposal.task_id;
+      await refreshAll();
+      const next = (d.next_actions && d.next_actions[0]) ? d.next_actions[0] : 'Self-heal done.';
+      const tone = d.ok ? 'idle' : (d.status === 'failed' ? 'error' : 'approval');
+      setStatus(d.ok ? 'Self-heal ok.' : 'Self-heal needs action.', tone, next);
+      if (d.run && d.run.results && d.run.results.length) {
+        const last = d.run.results[d.run.results.length-1];
+        if (last.payload) { lastOutput = last.payload; renderLastOutput(); }
+      }
+      speak(next);
+    } finally { document.getElementById('planBtn').disabled = false; }
+    return;
+  }
+  if (lower.startsWith('mission ')) {
+    const instruction = text.slice(8).trim();
+    document.getElementById('planBtn').disabled = true;
+    setStatus('Mission started...', 'working', 'Planning and running bounded mission.');
+    try {
+      const d = await api('/mission', {method:'POST', body: JSON.stringify({instruction})});
+      selectedTaskId = d.task_id;
+      await refreshAll();
+      const rep = d.repair ? ' Repair plan created.' : '';
+      const next = (d.next_actions && d.next_actions[0]) ? d.next_actions[0] : `Status: ${d.status}.`;
+      setStatus(d.ok ? 'Mission completed.' : 'Mission paused/failed.', d.ok ? 'idle' : (d.status==='failed'?'error':'approval'), `${next}${rep}`);
+      if (d.run && d.run.results && d.run.results.length) {
+        const last = d.run.results[d.run.results.length-1];
+        if (last.payload) { lastOutput = last.payload; renderLastOutput(); }
+      }
+    } finally { document.getElementById('planBtn').disabled = false; }
+    return;
+  }
+  const instruction = lower.startsWith('plan ') ? text.slice(5).trim() : text;
+  document.getElementById('planBtn').disabled = true;
+  setStatus('Planning...', 'working', 'Creating task plan in backend.');
+  try {
+    const d = await api('/plan', {method:'POST', body: JSON.stringify({instruction})});
+    selectedTaskId = d.task_id;
+    input.value = '';
+    await refreshAll();
+    const src = d.source ? `Planner: ${d.source}${d.model ? ' ('+d.model+')' : ''}. ` : '';
+    const ag = d.agent ? `Agent: ${d.agent.title || d.agent.name}. ` : '';
+    setStatus('Plan ready.', 'idle', ag + src + 'Click Run next step.');
+  } finally { document.getElementById('planBtn').disabled = false; }
+}
+async function planTask() { return handleCommand(); }
+async function runNext() {
+  if (!selectedTaskId) { toggleSettings(true); setStatus('Create a plan first.', 'idle', 'Use the command bar or settings.'); return; }
+  document.getElementById('runBtn').disabled = true;
+  setStatus('Working...', 'working', 'Checking permissions and executing next step.');
+  try {
+    const d = await api('/run', {method:'POST', body: JSON.stringify({task_id: selectedTaskId})});
+    if (d.payload && Object.keys(d.payload).length) lastOutput = d.payload;
+    renderLastOutput();
+    await refreshAll();
+    if (d.needs_approval) setStatus('Permission needed.', 'approval', 'A payload-bound approval is required.');
+    else if (d.status === 'completed') setStatus('Task completed.', 'idle', 'All steps finished.');
+    else if (d.ok) setStatus('Step completed.', 'idle', 'Ready for next step.');
+    else setStatus(d.detail || 'Stopped.', d.detail === 'killed' ? 'error' : 'idle', 'See audit log for details.');
+  } finally { document.getElementById('runBtn').disabled = false; }
+}
+async function runAuto() {
+  if (!selectedTaskId) { toggleSettings(true); setStatus('Create a plan first.', 'idle', 'Use the command bar or settings.'); return; }
+  document.getElementById('runAutoBtn').disabled = true;
+  setStatus('Working...', 'working', 'Running safe steps until blocked/approval/complete.');
+  try {
+    const d = await api('/run_auto', {method:'POST', body: JSON.stringify({task_id: selectedTaskId, limit: 5})});
+    const results = d.results || [];
+    const last = results[results.length - 1];
+    if (last && last.payload && Object.keys(last.payload).length) lastOutput = last.payload;
+    renderLastOutput();
+    await refreshAll();
+    if (last && last.needs_approval) setStatus('Permission needed.', 'approval', 'Auto-run paused for approval.');
+    else if (d.status === 'completed') setStatus('Task completed.', 'idle', 'Auto-run finished.');
+    else if (last && !last.ok) setStatus('Step failed / blocked.', 'error', last.detail || 'Check output.');
+    else setStatus('Auto-run paused.', 'idle', 'No more safe auto steps.');
+  } finally { document.getElementById('runAutoBtn').disabled = false; }
+}
+async function repairPlan() {
+  if (!selectedTaskId) { document.getElementById('actionHint').textContent = 'Select a failed task first.'; return; }
+  document.getElementById('repairBtn').disabled = true;
+  setStatus('Planning repair...', 'working', 'Building a bounded repair plan from failure context.');
+  try {
+    const context = (lastOutput && typeof lastOutput === 'object') ? lastOutput : {};
+    const d = await api('/repair_plan', {method:'POST', body: JSON.stringify({task_id: selectedTaskId, context})});
+    selectedTaskId = d.task_id;
+    await refreshAll();
+    const ag = d.agent ? `Agent: ${d.agent.title || d.agent.name}. ` : '';
+    const src = d.source ? `(${d.source}) ` : '';
+    setStatus('Repair plan ready.', 'idle', ag + src + 'Review steps, then run/approve as needed.');
+  } finally { document.getElementById('repairBtn').disabled = false; }
+}
+async function rerunPlan() {
+  if (!selectedTaskId) { document.getElementById('actionHint').textContent = 'Select a failed task first.'; return; }
+  document.getElementById('rerunBtn').disabled = true;
+  setStatus('Planning rerun...', 'working', 'Creating rerun task.');
+  try {
+    const d = await api('/rerun_plan', {method:'POST', body: JSON.stringify({task_id: selectedTaskId})});
+    selectedTaskId = d.task_id;
+    await refreshAll();
+    setStatus('Rerun plan ready.', 'idle', 'Run/approve to rerun the failed command.');
+  } finally { document.getElementById('rerunBtn').disabled = false; }
+}
+async function patchProposalPlan() {
+  if (!selectedTaskId) { document.getElementById('actionHint').textContent = 'Select a failed task first.'; return; }
+  document.getElementById('patchProposalBtn').disabled = true;
+  setStatus('Planning patch proposal...', 'working', 'Using LLM if enabled; safe fallback otherwise.');
+  try {
+    const context = (lastOutput && typeof lastOutput === 'object') ? lastOutput : {};
+    const d = await api('/patch_proposal_plan', {method:'POST', body: JSON.stringify({task_id: selectedTaskId, context})});
+    selectedTaskId = d.task_id;
+    await refreshAll();
+    const src = d.source ? `(${d.source}) ` : '';
+    setStatus('Patch proposal ready.', 'idle', src + 'Review steps (patch will need approval).');
+  } finally { document.getElementById('patchProposalBtn').disabled = false; }
+}
+async function selfHeal() {
+  document.getElementById('selfHealBtn').disabled = true;
+  setStatus('Self-heal running...', 'working', 'Running tests / building patch proposal.');
+  try {
+    const body = {};
+    // if a failed task is selected, heal that task; else run tests
+    if (selectedTaskId) body.task_id = selectedTaskId;
+    const d = await api('/self_heal', {method:'POST', body: JSON.stringify(body)});
+    if (d.task_id) selectedTaskId = d.task_id;
+    if (d.proposal && d.proposal.task_id) selectedTaskId = d.proposal.task_id;
+    await refreshAll();
+    const next = (d.next_actions && d.next_actions[0]) ? d.next_actions[0] : 'Self-heal done.';
+    const tone = d.ok ? 'idle' : (d.status === 'failed' ? 'error' : 'approval');
+    setStatus(d.ok ? 'Self-heal ok.' : 'Self-heal needs action.', tone, next);
+    if (d.run && d.run.results && d.run.results.length) {
+      const last = d.run.results[d.run.results.length-1];
+      if (last.payload) { lastOutput = last.payload; renderLastOutput(); }
+    }
+  } finally { document.getElementById('selfHealBtn').disabled = false; }
+}
+async function approveStep() {
+  if (!selectedTask || !selectedTask.awaiting || !selectedTask.awaiting.length) { document.getElementById('actionHint').textContent = 'No pending approval for the selected task.'; return; }
+  const stepId = selectedTask.awaiting[0];
+  document.getElementById('approveBtn').disabled = true;
+  setStatus('Approving...', 'working', `Verifying lease and executing ${stepId}.`);
+  try {
+    const d = await api('/approve', {method:'POST', body: JSON.stringify({task_id: selectedTaskId, step_id: stepId})});
+    if (d && d.ok) lastOutput = d;
+    renderLastOutput();
+    await refreshAll();
+    if (d.ok) setStatus('Approved and executed.', 'idle', `${stepId} completed.`);
+    else setStatus(d.error || d.detail || 'Approval failed.', 'error', 'See audit log.');
+  } finally { document.getElementById('approveBtn').disabled = false; }
+}
+async function rejectStep() {
+  if (!selectedTask || !selectedTask.awaiting || !selectedTask.awaiting.length) {
+    document.getElementById('actionHint').textContent = 'No pending approval for the selected task.';
+    return;
+  }
+  const stepId = selectedTask.awaiting[0];
+  await api('/reject', {method:'POST', body: JSON.stringify({task_id: selectedTaskId, step_id: stepId, reason: 'rejected by user'})});
+  await refreshAll();
+  setStatus('Step rejected.', 'error', `${stepId} was rejected by user.`);
+}
+async function toggleKill() {
+  const s = await api('/kill_status');
+  if (s.killed) {
+    await api('/resume', {method:'POST', body:'{}'});
+    await refreshAll();
+    setStatus('Kill switch released.', 'idle', 'Execution can continue.');
+  } else {
+    await api('/kill', {method:'POST', body:'{}'});
+    await refreshAll();
+    setStatus('Kill switch engaged.', 'error', 'Execution stopped.');
+  }
+}
+function quickArmy() {
+  const input = document.getElementById('instruction');
+  const v = input.value.trim();
+  if (!v) {
+    input.value = 'army ';
+    input.focus();
+    setStatus('Army mode.', 'idle', 'Type your goal after "army " (example: army research python web frameworks and run tests).');
+    return;
+  }
+  if (!v.toLowerCase().startsWith('army ')) input.value = 'army ' + v;
+  handleCommand();
+}
+
+async function refreshAll() { await loadStatus(); await loadHealth(); await loadBrain(); await loadAgents(); await loadProfile(); await loadTasks(); await loadMemory(); await loadChat(); if (selectedTaskId) { await loadTaskDetail(); await loadEvents(); await loadApproval(); } renderLastOutput(); }
+document.getElementById('instruction').addEventListener('keydown', (e) => { if (e.key === 'Enter') planTask(); });
+
+document.getElementById('chatInput').addEventListener('keydown', (e) => { if (e.key === 'Enter') sendChat(); });
+if ('serviceWorker' in navigator) { navigator.serviceWorker.register('/sw.js').catch(()=>{}); }
+refreshAll();
+setInterval(refreshAll, 4000);
+</script>
+</body>
+</html>

@@ -18,6 +18,8 @@ from . import tasks as tasks_mod
 from .canonical import canonical_json
 from .events import Event, EventStore, open_db
 from .executor import new_id, now
+from .runtime import engage_kill, is_killed, kill_flag_path, release_kill
+from .service import VictusService
 
 
 def db_path() -> str:
@@ -26,10 +28,6 @@ def db_path() -> str:
 
 def connect() -> sqlite3.Connection:
     return open_db(db_path())
-
-
-def kill_flag_path() -> str:
-    return os.path.join(os.path.dirname(os.path.abspath(db_path())), "KILL")
 
 
 # ------------------------------------------------------------------- commands
@@ -118,17 +116,13 @@ def cmd_verify(_: argparse.Namespace) -> int:
 
 def cmd_kill(_: argparse.Namespace) -> int:
     """Kernel-level stop: a flag file the executor checks before every call."""
-    os.makedirs(os.path.dirname(kill_flag_path()), exist_ok=True)
-    with open(kill_flag_path(), "w", encoding="utf-8") as fh:
-        fh.write(f"engaged at {now()}\n")
+    engage_kill(db_path())
     print("global stop control ENGAGED — no capability will execute")
     return 0
 
 
 def cmd_resume(_: argparse.Namespace) -> int:
-    path = kill_flag_path()
-    if os.path.exists(path):
-        os.remove(path)
+    if release_kill(db_path()):
         print("stop control released")
     else:
         print("stop control was not engaged")
@@ -174,6 +168,35 @@ def cmd_credentials(args: argparse.Namespace) -> int:
 
 
 # ---------------------------------------------------------------- dispatch
+
+def cmd_plan(args: argparse.Namespace) -> int:
+    svc = VictusService(db_path(), workspace_root=os.environ.get('VICTUS_WORKSPACE_ROOT') or os.getcwd())
+    out = svc.make_plan(args.instruction)
+    print(json.dumps(out, indent=2))
+    return 0
+
+
+def cmd_run(args: argparse.Namespace) -> int:
+    svc = VictusService(db_path(), workspace_root=os.environ.get('VICTUS_WORKSPACE_ROOT') or os.getcwd())
+    out = svc.run_next(args.task_id)
+    print(json.dumps(out, indent=2))
+    return 0 if out.get("ok") or out.get("needs_approval") or out.get("detail") == "no resumable step" else 1
+
+
+def cmd_approve(args: argparse.Namespace) -> int:
+    svc = VictusService(db_path(), workspace_root=os.environ.get('VICTUS_WORKSPACE_ROOT') or os.getcwd())
+    out = svc.approve(args.task_id, args.step_id)
+    print(json.dumps(out, indent=2))
+    return 0 if out.get("ok") else 1
+
+
+def cmd_serve(args: argparse.Namespace) -> int:
+    from .server import serve
+    serve(host=args.host, port=args.port, db_path=db_path())
+    return 0
+
+
+# ---------------------------------------------------------------- dispatch
 def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(prog="victus", description="VICTUS Core CLI")
     sub = p.add_subparsers(dest="cmd", required=True)
@@ -183,6 +206,19 @@ def main(argv: list[str] | None = None) -> int:
     pe = sub.add_parser("echo", help="append a task.created event")
     pe.add_argument("instruction")
     pe.set_defaults(func=cmd_echo)
+
+    pplan = sub.add_parser("plan", help="create a task + demo plan")
+    pplan.add_argument("instruction")
+    pplan.set_defaults(func=cmd_plan)
+
+    prun = sub.add_parser("run", help="run next resumable step for a task")
+    prun.add_argument("task_id")
+    prun.set_defaults(func=cmd_run)
+
+    pap = sub.add_parser("approve", help="approve pending step and execute it")
+    pap.add_argument("task_id")
+    pap.add_argument("step_id")
+    pap.set_defaults(func=cmd_approve)
 
     pt = sub.add_parser("tasks", help="list tasks or show one")
     pt.add_argument("task_id", nargs="?")
@@ -201,6 +237,11 @@ def main(argv: list[str] | None = None) -> int:
     pc.add_argument("action", choices=["set"])
     pc.add_argument("provider")
     pc.set_defaults(func=cmd_credentials)
+
+    ps = sub.add_parser("serve", help="start local HTTP server for checking")
+    ps.add_argument("--host", default="0.0.0.0")
+    ps.add_argument("--port", type=int, default=8787)
+    ps.set_defaults(func=cmd_serve)
 
     args = p.parse_args(argv)
     func = getattr(args, "func", None)

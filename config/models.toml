@@ -1,46 +1,68 @@
-# VICTUS model catalogue — DATA, not code.
+# VICTUS model config — LOCAL-FIRST, provider-agnostic.
 #
-# Providers retire model IDs with little warning:
-#   llama-3.3-70b-versatile  retired 2026-08-16
-#   llama-3.1-8b-instant     retired 2026-08-16
-#   qwen/qwen3.6-27b         retired 2026-09-14
-#   meta-llama/llama-4-maverick-17b-128e-instruct  retired 2026-03-09
+# Victus brain does NOT depend on Groq or any cloud vendor.
+# The LLM is only a planner component; the kernel/executor/approvals are the authority.
 #
-# `victus doctor` probes every enabled id and fails on a retired one.
-# Never reference a model string anywhere else in the codebase.
+# Recommended local setup (Ollama):
+#   1. Install Ollama and run: ollama pull qwen3:8b
+#   2. Set enabled = true below
+#   3. Start Victus server
+#
+# You can also point this to LM Studio / llama.cpp / vLLM / any OpenAI-compatible endpoint.
+
+[planner]
+# Set enabled=true to use an LLM planner. When false/missing/unreachable, Victus uses
+# the deterministic rule planner (safe fallback).
+enabled = false
+provider = "openai_compatible"          # openai_compatible | groq (optional)
+base_url = "http://127.0.0.1:11434/v1"  # Ollama default OpenAI-compatible endpoint
+model = "qwen3:8b"                      # local model name you pulled
+api_key_env = ""                         # optional env var name, e.g. "OPENAI_API_KEY" (not needed for local Ollama)
+timeout_s = 60
+
+# Optional local/cloud model catalogue metadata (for routing/budgets/UI).
+# These are data, not code.
 
 [[model]]
-id = "openai/gpt-oss-20b"
-provider = "groq"
-context = 131072
+id = "qwen3:8b"
+provider = "local"
+context = 32768
 tools = true
 json_mode = true
 vision = false
 latency = "fast"
 cost_per_mtok_in = 0.0
 cost_per_mtok_out = 0.0
-use_for = ["routing", "classification", "cheap draft"]
+use_for = ["planning", "routing", "coding"]
 enabled = true
 
 [[model]]
-id = "openai/gpt-oss-120b"
-provider = "groq"
-context = 131072
+id = "llama3.1:8b"
+provider = "local"
+context = 32768
 tools = true
 json_mode = true
 vision = false
-latency = "normal"
+latency = "fast"
 cost_per_mtok_in = 0.0
 cost_per_mtok_out = 0.0
-use_for = ["planning", "research synthesis", "script writing"]
-enabled = true
+use_for = ["planning", "routing"]
+enabled = false
 
-# Vision is intentionally absent. Groq is open-weight only and its Llama-4
-# vision model was retired; image understanding is an optional pluggable
-# capability, never a core assumption.
+# Optional hosted example (DISABLED). Only use if you explicitly want cloud.
+# [[model]]
+# id = "gpt-4o-mini"
+# provider = "openai_compatible"
+# base_url = "https://api.openai.com/v1"
+# api_key_env = "OPENAI_API_KEY"
+# context = 128000
+# tools = true
+# json_mode = true
+# enabled = false
 
 [budgets]
 # Daily token ceilings per department. Checked BEFORE the call.
+default = 100000
 core = 200000
 research = 300000
 social = 150000

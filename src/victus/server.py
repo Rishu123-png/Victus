@@ -1,0 +1,278 @@
+"""Minimal local HTTP server for checking Victus (stdlib only)."""
+
+from __future__ import annotations
+
+import json
+import os
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from urllib.parse import parse_qs, urlparse
+
+from . import agents as agents_mod
+from . import doctor as doctor_mod
+from .runtime import engage_kill, release_kill
+from .service import VictusService
+
+
+def _json(handler: BaseHTTPRequestHandler, status: int, payload: object) -> None:
+    body = json.dumps(payload, indent=2).encode("utf-8")
+    handler.send_response(status)
+    handler.send_header("Content-Type", "application/json; charset=utf-8")
+    handler.send_header("Content-Length", str(len(body)))
+    handler.send_header("Access-Control-Allow-Origin", "*")
+    handler.send_header("Access-Control-Allow-Headers", "Content-Type")
+    handler.send_header("Access-Control-Allow-Methods", "GET,POST,OPTIONS")
+    handler.end_headers()
+    handler.wfile.write(body)
+
+
+def _html(handler: BaseHTTPRequestHandler, status: int, body: str) -> None:
+    data = body.encode("utf-8")
+    handler.send_response(status)
+    handler.send_header("Content-Type", "text/html; charset=utf-8")
+    handler.send_header("Content-Length", str(len(data)))
+    handler.end_headers()
+    handler.wfile.write(data)
+
+
+class Handler(BaseHTTPRequestHandler):
+    svc: VictusService
+    started_at: str = ""
+
+    def log_message(self, fmt: str, *args: object) -> None:  # quieter
+        return
+
+    def _read_json(self) -> dict:
+        length = int(self.headers.get("Content-Length", "0") or "0")
+        raw = self.rfile.read(length) if length else b"{}"
+        return json.loads(raw.decode("utf-8") or "{}")
+
+    def do_OPTIONS(self) -> None:  # noqa: N802
+        _json(self, 200, {"ok": True})
+
+    def do_GET(self) -> None:  # noqa: N802
+        parsed = urlparse(self.path)
+        parts = [p for p in parsed.path.split("/") if p]
+        try:
+            if parsed.path == "/":
+                from pathlib import Path
+                dash = Path(__file__).with_name("dashboard.html")
+                if dash.exists():
+                    return _html(self, 200, dash.read_text(encoding="utf-8"))
+                return _json(self, 200, {"service": "victus", "status": "running"})
+            if parsed.path == "/health":
+                return _json(self, 200, {"ok": True, "service": "victus"})
+            if parsed.path == "/status":
+                tasks = self.svc.list_tasks()
+                active = [t for t in tasks if t.get("status") not in ("completed","failed","cancelled")]
+                mem_count = 0
+                try:
+                    conn = self.svc.connect()
+                    from .memory import Memory
+                    Memory(conn)
+                    row = conn.execute("SELECT COUNT(*) FROM observations").fetchone()
+                    mem_count = int(row[0]) if row else 0
+                except Exception:
+                    mem_count = 0
+                return _json(self, 200, {
+                    "ok": True,
+                    "service": "victus",
+                    "name": "Victus",
+                    "mode": "local-first",
+                    "started_at": Handler.started_at,
+                    "workspace_root": str(self.svc.workspace_root or os.getcwd()),
+                    "agents": agents_mod.list_agents(),
+                    "tasks_total": len(tasks),
+                    "tasks_active": len(active),
+                    "memory_observations": mem_count,
+                    "capabilities": [
+                        "chat_discuss", "plan_execute", "workspace_read_write_patch",
+                        "command_run_allowlisted", "web_research_fetch", "memory_profile",
+                        "approval_lease", "kill_switch", "audit_log", "repair_rerun"
+                    ],
+                })
+            if parsed.path == "/doctor":
+                checks = doctor_mod.run(self.svc.db_path)
+                return _json(self, 200, {"ok": all(c.ok for c in checks), "checks": [{"name": c.name, "ok": c.ok, "detail": c.detail, "fix": c.fix} for c in checks]})
+            if parsed.path == "/tasks":
+                return _json(self, 200, {"tasks": self.svc.list_tasks()})
+            if parsed.path == "/agents":
+                return _json(self, 200, {"agents": agents_mod.list_agents()})
+            if parsed.path == "/memory":
+                q = (parse_qs(parsed.query).get("q") or [""])[0]
+                return _json(self, 200, {"items": self.svc.recent_memory(q, limit=12)})
+            if parsed.path == "/chat_history":
+                conn = self.svc.connect()
+                try:
+                    from .memory import Memory
+                    Memory(conn)  # ensure schema
+                    rows = conn.execute(
+                        "SELECT kind,text,source,at,task_id FROM observations WHERE kind IN ('chat_user','chat_assistant') ORDER BY rowid DESC LIMIT 30"
+                    ).fetchall()
+                except Exception:
+                    rows = []
+                items = [{"kind": r[0], "text": r[1], "source": r[2], "at": r[3], "task_id": r[4]} for r in reversed(rows)]
+                return _json(self, 200, {"items": items})
+            if parsed.path == "/profile":
+                return _json(self, 200, {"profile": self.svc.get_profile()})
+            if parsed.path == "/manifest.webmanifest":
+                from pathlib import Path
+                p = Path(__file__).with_name("manifest.webmanifest")
+                body = p.read_text(encoding="utf-8") if p.exists() else "{}"
+                data = body.encode("utf-8")
+                self.send_response(200)
+                self.send_header("Content-Type", "application/manifest+json; charset=utf-8")
+                self.send_header("Content-Length", str(len(data)))
+                self.end_headers()
+                return self.wfile.write(data)
+            if parsed.path == "/sw.js":
+                from pathlib import Path
+                p = Path(__file__).with_name("sw.js")
+                body = p.read_text(encoding="utf-8") if p.exists() else ""
+                data = body.encode("utf-8")
+                self.send_response(200)
+                self.send_header("Content-Type", "application/javascript; charset=utf-8")
+                self.send_header("Content-Length", str(len(data)))
+                self.end_headers()
+                return self.wfile.write(data)
+            if parsed.path == "/kill_status":
+                from .runtime import is_killed
+                return _json(self, 200, {"killed": is_killed(self.svc.db_path)})
+            if parsed.path == "/brain":
+                gw, model = self.svc.build_gateway()
+                cfg = self.svc._load_config()
+                planner = dict(cfg.planner) if cfg and cfg.planner else {}
+                return _json(self, 200, {
+                    "planner_mode": "gateway" if gw is not None else "rule",
+                    "model": model,
+                    "gateway_ready": gw is not None,
+                    "config_loaded": cfg is not None,
+                    "workspace_root": str(self.svc.workspace_root or os.getcwd()),
+                    "provider": str(planner.get("provider", "openai_compatible")),
+                    "base_url": str(planner.get("base_url", "")),
+                    "llm_enabled": bool(planner.get("enabled", False)),
+                    "local_first": str(planner.get("provider", "openai_compatible")) != "groq",
+                })
+            if len(parts) == 2 and parts[0] == "tasks":
+                st = self.svc.task_state(parts[1])
+                store = self.svc.store()
+                evs = store.read(task_id=parts[1])
+                agent = None
+                for ev in evs:
+                    if ev.type == "task.created":
+                        agent = ev.payload.get("agent")
+                        break
+                return _json(self, 200, {"task": {
+                    "task_id": st.task_id, "status": st.status.value, "instruction": st.instruction,
+                    "agent": agent,
+                    "steps": [{"id": s.id, "capability": s.capability, "resource": s.resource, "depends_on": list(s.depends_on)} for s in st.steps],
+                    "completed": sorted(st.completed), "failed": sorted(st.failed), "awaiting": sorted(st.awaiting),
+                    "error": st.error,
+                }})
+            if len(parts) == 2 and parts[0] == "events":
+                store = self.svc.store()
+                return _json(self, 200, {"events": [e.to_json() for e in store.read(task_id=parts[1])]})
+            if len(parts) == 2 and parts[0] == "approvals":
+                store = self.svc.store()
+                evs = store.read(task_id=parts[1])
+                reqs = [e.to_json() for e in evs if e.type == "approval.requested"]
+                grants = {e.payload.get("step_id") for e in evs if e.type == "approval.granted"}
+                pending = [r for r in reqs if r["payload"].get("step_id") not in grants]
+                return _json(self, 200, {"pending": pending})
+            return _json(self, 404, {"error": "not found"})
+        except Exception as exc:  # noqa: BLE001
+            return _json(self, 500, {"error": str(exc)})
+
+    def do_POST(self) -> None:  # noqa: N802
+        parsed = urlparse(self.path)
+        try:
+            body = self._read_json()
+        except Exception:
+            return _json(self, 400, {"error": "invalid json"})
+        try:
+            if parsed.path == "/plan":
+                return _json(self, 200, self.svc.make_plan(str(body.get("instruction", ""))))
+            if parsed.path == "/write_plan":
+                p = str(body.get("path", "")).strip()
+                content = str(body.get("content", ""))
+                instruction = f"write {p} :: {content}"
+                return _json(self, 200, self.svc.make_plan(instruction))
+            if parsed.path == "/patch_plan":
+                p = str(body.get("path", "")).strip()
+                old_text = str(body.get("old", ""))
+                new_text = str(body.get("new", ""))
+                instruction = f"patch {p} :: {old_text}==>{new_text}"
+                # Build a structured plan directly for reliability (multiline-safe)
+                store = self.svc.store()
+                from .executor import new_id, now
+                from . import agents as _agents, planner as _planner, tasks as _tasks
+                task_id = new_id("task")
+                agent = _agents.get_agent("coding")
+                store.append(id=new_id("ev"), type="task.created", at=now(), actor="ui", task_id=task_id,
+                             payload={"instruction": instruction, "origin": "ui", "agent": agent.name})
+                steps = [{"id":"s1","capability":"workspace.patch","resource":f"workspace:{p}","input":{"path":p,"old":old_text,"new":new_text},"depends_on":[],"idempotent":False}]
+                _planner.validate_plan({"steps": steps}, allowed_capabilities=set(agent.capabilities))
+                store.append(id=new_id("ev"), type="plan.proposed", at=now(), actor="planner", task_id=task_id,
+                             payload={"steps": steps, "source": "ui", "model": None, "agent": agent.name})
+                return _json(self, 200, {"task_id": task_id, "instruction": instruction, "steps": steps, "source": "ui", "model": None, "agent": {"name": agent.name, "title": agent.title}})
+            if parsed.path == "/repair_plan":
+                extra = body.get("context") if isinstance(body.get("context"), dict) else None
+                return _json(self, 200, self.svc.make_repair_plan(str(body["task_id"]), extra=extra))
+            if parsed.path == "/rerun_plan":
+                return _json(self, 200, self.svc.make_rerun_plan(str(body["task_id"])))
+            if parsed.path == "/patch_proposal_plan":
+                extra = body.get("context") if isinstance(body.get("context"), dict) else None
+                return _json(self, 200, self.svc.make_patch_proposal_plan(str(body["task_id"]), extra=extra))
+            if parsed.path == "/test_plan":
+                cmd = body.get("command")
+                return _json(self, 200, self.svc.make_test_plan(str(cmd) if cmd else None))
+            if parsed.path == "/chat":
+                msg = str(body.get("message") or body.get("text") or "")
+                task_id = body.get("task_id")
+                return _json(self, 200, self.svc.chat(msg, task_id=str(task_id) if task_id else None))
+            if parsed.path == "/mission":
+                instruction = str(body.get("instruction") or body.get("message") or "")
+                return _json(self, 200, self.svc.mission(instruction, auto_repair=bool(body.get("auto_repair", True))))
+            if parsed.path == "/self_heal":
+                task_id = body.get("task_id")
+                command = body.get("command")
+                return _json(self, 200, self.svc.self_heal(task_id=str(task_id) if task_id else None, command=str(command) if command else None))
+            if parsed.path == "/orchestrate":
+                instruction = str(body.get("instruction") or body.get("message") or "")
+                limit = int(body.get("limit", 3))
+                return _json(self, 200, self.svc.orchestrate(instruction, limit=limit))
+            if parsed.path == "/profile":
+                patch = body.get("profile") if isinstance(body.get("profile"), dict) else body
+                return _json(self, 200, {"profile": self.svc.update_profile(patch)})
+            if parsed.path == "/run":
+                return _json(self, 200, self.svc.run_next(str(body["task_id"])))
+            if parsed.path == "/run_auto":
+                limit = int(body.get("limit", 5))
+                return _json(self, 200, self.svc.run_until_blocked(str(body["task_id"]), limit=limit))
+            if parsed.path == "/approve":
+                return _json(self, 200, self.svc.approve(str(body["task_id"]), str(body["step_id"])))
+            if parsed.path == "/reject":
+                store = self.svc.store()
+                from .executor import new_id, now
+                store.append(id=new_id("ev"), type="approval.rejected", at=now(), actor="ui", task_id=str(body["task_id"]), payload={"step_id": str(body["step_id"]), "reason": str(body.get("reason","rejected by user"))})
+                return _json(self, 200, {"ok": True, "status": "rejected"})
+            if parsed.path == "/kill":
+                engage_kill(self.svc.db_path)
+                return _json(self, 200, {"ok": True, "killed": True})
+            if parsed.path == "/resume":
+                released = release_kill(self.svc.db_path)
+                return _json(self, 200, {"ok": True, "released": released})
+            return _json(self, 404, {"error": "not found"})
+        except KeyError as exc:
+            return _json(self, 400, {"error": f"missing {exc}"})
+        except Exception as exc:  # noqa: BLE001
+            return _json(self, 500, {"error": str(exc)})
+
+
+def serve(*, host: str = "0.0.0.0", port: int = 8787, db_path: str) -> None:
+    import os
+    from .executor import now
+    Handler.svc = VictusService(db_path, workspace_root=os.environ.get("VICTUS_WORKSPACE_ROOT") or os.getcwd())
+    Handler.started_at = now()
+    httpd = ThreadingHTTPServer((host, port), Handler)
+    print(f"VICTUS server listening on http://{host}:{port}")
+    httpd.serve_forever()
