@@ -37,6 +37,7 @@ jobs:
           Get-Content smoke.txt | Select-Object -First 5
           dir dist/Victus.exe
       - name: attach exe to release
+        if: ${{ github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/') }}
         shell: pwsh
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
