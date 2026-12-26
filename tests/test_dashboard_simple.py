@@ -21,7 +21,7 @@ def test_dashboard_is_small_single_screen() -> None:
     # old dashboard was ~89 KB of panels; the simple one stays lean
     assert len(html.encode("utf-8")) < 55_000
     for required in ("orbPanel", "messages", "instruction", "micBtn", "approvalCard", "drawer",
-                     "chatToggleBtn", "chatPanel", "chatCloseBtn", "brainCanvas"):
+                     "chatToggleBtn", "chatPanel", "chatCloseBtn", "brainCanvas", "agentLayer"):
         assert f'id="{required}"' in html
 
 
@@ -55,7 +55,7 @@ def test_dashboard_premium_orb_and_flow_feedback() -> None:
     # Jarvis-premium orb: layered rings + floating particles, status only
     for marker in ("brainCanvas", "brain-core", "ring-a", "orbWrap",
                    "requestAnimationFrame", "corner c-tl", "speaking", "listening",
-                   "edges.forEach", "pulses", "thinking"):
+                   "edges.forEach", "pulses", "thinking", "anode", "orb-zoom", "pollAgents"):
         assert marker in html
     # the old ring-layer orb is gone — the brain sphere replaces it
     for gone in ("tick-ring", "seg-ring", "orb-textring", 'class="orb-core"'):
