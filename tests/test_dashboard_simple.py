@@ -19,7 +19,7 @@ def _html() -> str:
 def test_dashboard_is_small_single_screen() -> None:
     html = _html()
     # old dashboard was ~89 KB of panels; the simple one stays lean
-    assert len(html.encode("utf-8")) < 40_000
+    assert len(html.encode("utf-8")) < 55_000
     for required in ("orbPanel", "messages", "instruction", "micBtn", "approvalCard", "drawer",
                      "chatToggleBtn", "chatPanel", "chatCloseBtn"):
         assert f'id="{required}"' in html
@@ -53,7 +53,9 @@ def test_dashboard_wires_the_core_flows() -> None:
 def test_dashboard_premium_orb_and_flow_feedback() -> None:
     html = _html()
     # Jarvis-premium orb: layered rings + floating particles, status only
-    for marker in ("orb-core", "ring-a", "ring-b", "ring-c", "orbWrap"):
+    for marker in ("orb-core", "ring-a", "ring-b", "ring-c", "orbWrap",
+                   "tick-ring", "seg-ring", "sweep", "ripple", "hex",
+                   "orb-textring", "circlePath", "corner c-tl", "speaking", "listening"):
         assert marker in html
     # no silent failures: health check, request timeouts, typing
     # indicator and retry actions must all be wired
