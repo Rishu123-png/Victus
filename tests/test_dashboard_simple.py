@@ -20,7 +20,8 @@ def test_dashboard_is_small_single_screen() -> None:
     html = _html()
     # old dashboard was ~89 KB of panels; the simple one stays lean
     assert len(html.encode("utf-8")) < 40_000
-    for required in ("orbPanel", "messages", "instruction", "micBtn", "approvalCard", "drawer"):
+    for required in ("orbPanel", "messages", "instruction", "micBtn", "approvalCard", "drawer",
+                     "chatToggleBtn", "chatPanel", "chatCloseBtn"):
         assert f'id="{required}"' in html
 
 
@@ -67,3 +68,14 @@ def test_approval_card_hidden_until_needed() -> None:
     assert "#approvalCard{" in html
     assert "display:none" in html.split("#approvalCard{", 1)[1].split("}", 1)[0]
     assert "showApproval" in html and "hideApproval" in html
+
+
+def test_chat_hidden_until_toggle_clicked() -> None:
+    html = _html()
+    # chat starts parked off-screen; the floating Chat button opens it
+    assert 'id="chatToggleBtn"' in html
+    assert 'onclick="openChat()"' in html
+    assert 'onclick="closeChat()"' in html
+    assert "body.chat-open .chat-panel" in html
+    assert "translateX(calc(100% + 44px))" in html
+    assert "body.chat-open #chatToggleBtn{display:none}" in html
