@@ -102,7 +102,7 @@ class MissionMixin(ServiceBase):
         )
         return result
 
-    def decompose(self, instruction: str) -> list[dict[str, str]]:
+    def decompose(self, instruction: str) -> list[dict[str, Any]]:
         # Rule/LLM decomposition into bounded subtasks for the agent army.
         text = (instruction or "").strip()
         lower = text.lower()
@@ -111,8 +111,9 @@ class MissionMixin(ServiceBase):
             try:
                 prompt = (
                     "You are Victus Boss agent. Decompose the user goal into 1-3 safe subtasks. "
-                    'Return ONLY JSON: {"subtasks":[{"agent":"coding|research|media|boss","instruction":"...","reason":"..."}]}. '
+                    'Return ONLY JSON: {"subtasks":[{"agent":"coding|research|media|boss","instruction":"...","reason":"...","depends_on":[0]}]}. '
                     "Use research for info lookup, coding for files/commands/patch/tests, media for render/export. "
+                    "depends_on lists 0-based indices of earlier subtasks whose output this one needs (empty if independent). "
                     "Keep each instruction concrete and executable. No destructive actions.\n"
                     f"Goal: {text}"
                 )
@@ -130,18 +131,33 @@ class MissionMixin(ServiceBase):
                     validate=_validate,
                     attempts=2,
                 )
-                out = []
+                out: list[dict[str, Any]] = []
                 for s in obj["subtasks"]:
                     if not isinstance(s, dict):
                         continue
                     agent = str(s.get("agent") or "coding")
                     if agent not in {"boss", "coding", "research", "media"}:
                         agent = agents.route_instruction(str(s.get("instruction") or text)).name
+                    _deps_raw = s.get("depends_on")
+                    _deps: list[int] = []
+                    if isinstance(_deps_raw, list):
+                        _deps = sorted(
+                            {
+                                int(d)
+                                for d in _deps_raw
+                                if isinstance(d, int)
+                                and not isinstance(d, bool)
+                                and 0 <= int(d) < len(out)
+                            }
+                        )
+                    if not _deps and out:
+                        _deps = [len(out) - 1]
                     out.append(
                         {
                             "agent": agent,
                             "instruction": str(s.get("instruction") or text)[:400],
                             "reason": str(s.get("reason") or "")[:200],
+                            "depends_on": _deps,
                         }
                     )
                 if out:
@@ -182,7 +198,7 @@ class MissionMixin(ServiceBase):
         )
         has_test = any(w in lower for w in ("test", "pytest", "verify", "check"))
         has_media = any(w in lower for w in ("video", "image", "render", "poster", "thumbnail"))
-        subtasks: list[dict[str, str]] = []
+        subtasks: list[dict[str, Any]] = []
         if has_research and (has_build or has_test):
             ri = text if lower.startswith(("research ", "search ", "find ")) else f"research {text}"
             subtasks.append(
@@ -190,6 +206,7 @@ class MissionMixin(ServiceBase):
                     "agent": "research",
                     "instruction": ri,
                     "reason": "Gather relevant information first.",
+                    "depends_on": [],
                 }
             )
         if has_build:
@@ -198,22 +215,45 @@ class MissionMixin(ServiceBase):
                     "agent": "coding",
                     "instruction": text,
                     "reason": "Plan/implement the requested change.",
+                    "depends_on": [0] if subtasks else [],
                 }
             )
         elif has_test and not (has_research and (has_build or has_test)):
             subtasks.append(
-                {"agent": "coding", "instruction": "run tests", "reason": "Run verification."}
+                {
+                    "agent": "coding",
+                    "instruction": "run tests",
+                    "reason": "Run verification.",
+                    "depends_on": [],
+                }
             )
         elif has_media:
-            subtasks.append({"agent": "media", "instruction": text, "reason": "Handle media task."})
+            subtasks.append(
+                {
+                    "agent": "media",
+                    "instruction": text,
+                    "reason": "Handle media task.",
+                    "depends_on": [],
+                }
+            )
         elif has_research and not subtasks:
             subtasks.append(
-                {"agent": "research", "instruction": text, "reason": "Research the request."}
+                {
+                    "agent": "research",
+                    "instruction": text,
+                    "reason": "Research the request.",
+                    "depends_on": [],
+                }
             )
         if not subtasks:
             a = agents.route_instruction(text)
             subtasks.append(
-                {"agent": a.name, "instruction": text, "reason": "Single-agent execution."}
+                {
+                    "agent": a.name,
+                    "instruction": text,
+                    "reason": "Single-agent execution.",
+                    "depends_on": [],
+                }
             )
         if (
             has_test
@@ -221,7 +261,12 @@ class MissionMixin(ServiceBase):
             and not any(s["instruction"].lower().startswith("run tests") for s in subtasks)
         ):
             subtasks.append(
-                {"agent": "coding", "instruction": "run tests", "reason": "Verify after changes."}
+                {
+                    "agent": "coding",
+                    "instruction": "run tests",
+                    "reason": "Verify after changes.",
+                    "depends_on": [len(subtasks) - 1],
+                }
             )
         if (
             has_research
@@ -234,43 +279,108 @@ class MissionMixin(ServiceBase):
                     "agent": "coding",
                     "instruction": "run tests",
                     "reason": "Run verification after research.",
+                    "depends_on": [len(subtasks) - 1],
                 }
             )
-        # dedupe
-        seen = set()
-        uniq = []
-        for s in subtasks:
+        # dedupe (remapping depends_on indices to the kept positions)
+        seen: set[tuple[Any, Any]] = set()
+        uniq: list[dict[str, Any]] = []
+        old_to_new: dict[int, int] = {}
+        for old_idx, s in enumerate(subtasks):
             k = (s["agent"], s["instruction"])
             if k in seen:
                 continue
             seen.add(k)
+            old_to_new[old_idx] = len(uniq)
             uniq.append(s)
+        for s in uniq:
+            s["depends_on"] = [old_to_new[d] for d in s.get("depends_on", []) if d in old_to_new]
         return uniq[:3]
 
     def orchestrate(self, instruction: str, *, limit: int = 3) -> dict[str, Any]:
-        # Boss army orchestration: decompose goal -> delegate to agents -> run bounded -> aggregate.
+        # Boss army orchestration (Phase 6): decompose -> dependency-aware
+        # delegation with handoffs -> bounded runs -> aggregate graph.
+        # A failed/blocked subtask skips only its dependents; independent
+        # subtasks still run. The assigned agent is forced (no silent
+        # re-routing) and dependency outputs travel as bounded handoff
+        # context. Kernel approval semantics are unchanged.
         text = (instruction or "").strip()
-        subtasks = self.decompose(text)[: max(1, min(limit, 4))]
-        results = []
-        overall_ok = True
-        for idx, st in enumerate(subtasks, 1):
-            sub_instruction = st.get("instruction") or text
-            plan = self.make_plan(sub_instruction)
+        raw_subtasks = self.decompose(text)[: max(1, min(limit, 4))]
+        subtasks: list[dict[str, Any]] = []
+        for i, st in enumerate(raw_subtasks):
+            deps0 = sorted(
+                {
+                    int(d)
+                    for d in (st.get("depends_on") or [])
+                    if isinstance(d, int) and not isinstance(d, bool) and 0 <= int(d) < i
+                }
+            )
+            subtasks.append(
+                {
+                    "agent": st.get("agent"),
+                    "instruction": st.get("instruction") or text,
+                    "reason": st.get("reason"),
+                    "depends_on": [d + 1 for d in deps0],
+                    "_deps0": deps0,
+                }
+            )
+        results: list[dict[str, Any]] = []
+        status_by_idx: dict[int, str] = {}
+        detail_by_idx: dict[int, str] = {}
+        edges: list[dict[str, str]] = []
+        for idx, st in enumerate(subtasks):
+            deps: list[int] = st["_deps0"]
+            for d in deps:
+                edges.append({"from": f"n{d + 1}", "to": f"n{idx + 1}"})
+            blocked_by = [d for d in deps if status_by_idx.get(d) != "completed"]
+            if blocked_by:
+                detail = "dependency nahi chala: " + ", ".join(
+                    f"n{d + 1}={status_by_idx.get(d)}" for d in blocked_by
+                )
+                status_by_idx[idx] = "skipped"
+                detail_by_idx[idx] = detail
+                results.append(
+                    {
+                        "index": idx + 1,
+                        "agent": st.get("agent"),
+                        "instruction": st.get("instruction"),
+                        "reason": st.get("reason"),
+                        "task_id": None,
+                        "status": "skipped",
+                        "ok": False,
+                        "needs_approval": False,
+                        "detail": detail,
+                        "depends_on": st["depends_on"],
+                        "handoff_from": [],
+                    }
+                )
+                continue
+            handoff = "\n".join(
+                f"[handoff n{d + 1} ({subtasks[d].get('agent')}): "
+                f"status=completed detail={detail_by_idx.get(d, '')[:240]}]"
+                for d in deps
+            )
+            plan = self.make_plan(
+                str(st.get("instruction") or text),
+                agent_name=st.get("agent"),
+                extra_context=handoff,
+            )
             run = self.run_until_blocked(plan["task_id"], limit=5)
-            status = run.get("status")
+            status = run.get("status") or "unknown"
             last = (run.get("results") or [{}])[-1] if run.get("results") else {}
-            entry = {
-                "index": idx,
+            entry: dict[str, Any] = {
+                "index": idx + 1,
                 "agent": st.get("agent") or (plan.get("agent") or {}).get("name"),
-                "instruction": sub_instruction,
+                "instruction": st.get("instruction"),
                 "reason": st.get("reason"),
                 "task_id": plan["task_id"],
                 "status": status,
                 "ok": status == "completed",
                 "needs_approval": bool(last.get("needs_approval")),
                 "detail": last.get("detail"),
+                "depends_on": st["depends_on"],
+                "handoff_from": [f"n{d + 1}" for d in deps],
             }
-            # If failed, attach repair proposal (but do not execute)
             if status == "failed":
                 try:
                     entry["repair"] = self.make_repair_plan(
@@ -278,16 +388,13 @@ class MissionMixin(ServiceBase):
                     )
                 except Exception:
                     entry["repair"] = None
-                overall_ok = False
-            elif status != "completed":
-                overall_ok = False
+            status_by_idx[idx] = status
+            detail_by_idx[idx] = str(last.get("detail") or run.get("status") or "")
             results.append(entry)
-            # stop on hard failure/approval block to keep control with user
-            if last.get("needs_approval") or status == "failed":
-                break
 
+        overall_ok = bool(results) and all(r["ok"] for r in results)
         summary = f"Orchestrated {len(results)}/{len(subtasks)} subtask(s). " + (
-            "ok" if overall_ok and results and all(r["ok"] for r in results) else "needs attention"
+            "ok" if overall_ok else "needs attention"
         )
         next_actions = []
         for r in results:
@@ -298,6 +405,11 @@ class MissionMixin(ServiceBase):
             elif r.get("status") == "failed":
                 next_actions.append(
                     f"Review failed task {r['task_id']} and run Repair/Patch proposal."
+                )
+            elif r.get("status") == "skipped":
+                next_actions.append(
+                    f"Subtask n{r['index']} skipped — pehle uski dependency "
+                    f"(n{r['depends_on'][0]}) pura karo."
                 )
         if not next_actions:
             next_actions.append(
@@ -318,10 +430,11 @@ class MissionMixin(ServiceBase):
                     "ok": r.get("ok"),
                     "needs_approval": r.get("needs_approval"),
                     "detail": r.get("detail"),
+                    "depends_on": r.get("depends_on") or [],
                 }
                 for i, r in enumerate(results)
             ],
-            "edges": [{"from": f"n{i}", "to": f"n{i + 1}"} for i in range(1, len(results))],
+            "edges": edges,
         }
         self.remember(
             "orchestrate",
@@ -330,11 +443,11 @@ class MissionMixin(ServiceBase):
             task_id=(results[0]["task_id"] if results else None),
         )
         return {
-            "ok": overall_ok and len(results) > 0 and all(r["ok"] for r in results),
+            "ok": overall_ok,
             "mission_id": mission_id,
             "instruction": text,
             "summary": summary,
-            "subtasks": subtasks,
+            "subtasks": [{k: v for k, v in s.items() if not k.startswith("_")} for s in subtasks],
             "results": results,
             "graph": graph,
             "next_actions": next_actions,

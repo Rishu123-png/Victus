@@ -369,10 +369,15 @@ class CoreMixin(ServiceBase):
     def store(self) -> EventStore:
         return EventStore(self.connect())
 
-    def make_plan(self, instruction: str) -> dict[str, Any]:
+    def make_plan(
+        self, instruction: str, *, agent_name: str | None = None, extra_context: str = ""
+    ) -> dict[str, Any]:
         store = self.store()
         task_id = new_id("task")
         agent = agents.route_instruction(instruction)
+        _forced_agent = bool(agent_name and agent_name in agents.AGENTS)
+        if _forced_agent:
+            agent = agents.AGENTS[cast(str, agent_name)]
         _sb = self._self_brain_suggest(instruction)
         _low_sb = instruction.lower()
         _has_signal = any(
@@ -422,7 +427,8 @@ class CoreMixin(ServiceBase):
         )
         _sb_conf = float(_sb.get("agent_conf") or 0) if _sb else 0.0
         _sb_wins = (
-            _sb is not None
+            not _forced_agent
+            and _sb is not None
             and _sb.get("agent") not in (None, "")
             and _sb.get("agent") != agent.name
             and (
@@ -466,6 +472,8 @@ class CoreMixin(ServiceBase):
             learned=_learned,
             suggestion=_sb_line,
         )
+        if extra_context:
+            ctx = (ctx + "\n" + extra_context.strip())[:2600]
         intent = cognitive.understand(instruction)
         hier: dict[str, Any] | None = None
         if intent.complexity == "complex":
@@ -512,6 +520,8 @@ class CoreMixin(ServiceBase):
                 "intent": intent.to_dict(),
                 "missions": missions_meta,
                 "hierarchical": bool(missions_meta),
+                "forced_agent": agent_name if _forced_agent else None,
+                "handoff": bool(extra_context),
             },
         )
         self.remember(
@@ -530,6 +540,8 @@ class CoreMixin(ServiceBase):
             "intent": intent.to_dict(),
             "missions": missions_meta,
             "hierarchical": bool(missions_meta),
+            "forced_agent": agent_name if _forced_agent else None,
+            "handoff": bool(extra_context),
         }
 
     def task_state(self, task_id: str) -> tasks.TaskState:

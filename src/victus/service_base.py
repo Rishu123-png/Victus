@@ -131,7 +131,9 @@ class ServiceBase:
     ) -> dict[str, Any]:
         raise NotImplementedError
 
-    def make_plan(self, instruction: str) -> dict[str, Any]:
+    def make_plan(
+        self, instruction: str, *, agent_name: str | None = None, extra_context: str = ""
+    ) -> dict[str, Any]:
         raise NotImplementedError
 
     def run_until_blocked(
