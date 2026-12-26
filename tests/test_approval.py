@@ -187,6 +187,7 @@ def test_verify_rejects_invalid_lease_expiry_format() -> None:
 
 def test_sqlite_ledger_persists_and_blocks_replay(tmp_path) -> None:
     import sqlite3
+
     from victus.approval import SQLiteLeaseLedger
 
     conn = sqlite3.connect(tmp_path / "l.db")

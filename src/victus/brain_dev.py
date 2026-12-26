@@ -27,7 +27,7 @@ import json
 import re
 import uuid
 from collections import Counter
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -38,7 +38,7 @@ REPEAT_THRESHOLD = 3
 
 
 def _now() -> str:
-    return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    return datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
 def _new_id(prefix: str) -> str:
@@ -88,6 +88,7 @@ def save_store(path: str | Path, store: dict[str, Any]) -> None:
 
 
 # --------------------------------------------------------------- recording
+
 
 def record_experience(
     store: dict[str, Any],
@@ -141,11 +142,27 @@ def record_preference(store: dict[str, Any], text: str) -> dict[str, Any] | None
 # --------------------------------------------------------------- preference extraction (chat se)
 
 _PREF_PATTERNS: list[tuple[str, re.Pattern[str], str]] = [
-    ("preference", re.compile(r"(?i)(?:mera naam|my name is)\s+(.+?)\s*(?:hai|is)?\.?$"), "User ka naam {0} hai"),
-    ("preference", re.compile(r"(?i)(?:meri pasandida|meri favourite|meri favorite|my favou?rite)\s+(.+?)\s*(?:hai|is)?\.?$"), "User ki pasandida cheez: {0}"),
+    (
+        "preference",
+        re.compile(r"(?i)(?:mera naam|my name is)\s+(.+?)\s*(?:hai|is)?\.?$"),
+        "User ka naam {0} hai",
+    ),
+    (
+        "preference",
+        re.compile(
+            r"(?i)(?:meri pasandida|meri favourite|meri favorite|my favou?rite)\s+(.+?)\s*(?:hai|is)?\.?$"
+        ),
+        "User ki pasandida cheez: {0}",
+    ),
     ("preference", re.compile(r"(?i)^hamesha\s+(.+?)\.?$"), "Preference: hamesha {0}"),
     ("preference", re.compile(r"(?i)^always\s+(.+?)\.?$"), "Preference: always {0}"),
-    ("hint", re.compile(r"(?i)(?:aise nahi(?:,| hai)?\s*(?:aise|is tarah)?\s*karo:?|aise karo:?)\s+(.+?)\.?$"), "Correction yaad rakho: {0}"),
+    (
+        "hint",
+        re.compile(
+            r"(?i)(?:aise nahi(?:,| hai)?\s*(?:aise|is tarah)?\s*karo:?|aise karo:?)\s+(.+?)\.?$"
+        ),
+        "Correction yaad rakho: {0}",
+    ),
 ]
 
 
@@ -171,6 +188,7 @@ def extract_preference(message: str) -> tuple[str, str] | None:
 
 # --------------------------------------------------------------- pattern mining
 
+
 def mine_patterns(store: dict[str, Any]) -> list[dict[str, Any]]:
     """Experiences se development-proposal drafts banao. Pure function."""
     drafts: list[dict[str, Any]] = []
@@ -186,26 +204,28 @@ def mine_patterns(store: dict[str, Any]) -> list[dict[str, Any]]:
         if len(items) < REPEAT_THRESHOLD:
             continue
         done = [i for i in items if i.get("status") == "completed"]
-        cap_counter: Counter = Counter()
+        cap_counter: Counter[tuple[str, ...]] = Counter()
         for i in done or items:
             if i.get("capabilities"):
                 cap_counter[tuple(i["capabilities"])] += 1
         best_caps = list(cap_counter.most_common(1)[0][0]) if cap_counter else []
         example = (done[0] if done else items[0]).get("instruction", key)
-        drafts.append({
-            "kind": "macro",
-            "key": f"macro:{key[:80]}",
-            "title": f"Macro banao: '{example[:60]}' ({len(items)} baar kiya)",
-            "detail": (
-                f"Ye kaam tum {len(items)} baar kar chuke ho. Macro bana lene se "
-                "brain isko ek shortcut ki tarah yaad rakhega aur planner ko context me milega."
-            ),
-            "evidence": len(items),
-            "payload": {"instruction": example, "capabilities": best_caps},
-        })
+        drafts.append(
+            {
+                "kind": "macro",
+                "key": f"macro:{key[:80]}",
+                "title": f"Macro banao: '{example[:60]}' ({len(items)} baar kiya)",
+                "detail": (
+                    f"Ye kaam tum {len(items)} baar kar chuke ho. Macro bana lene se "
+                    "brain isko ek shortcut ki tarah yaad rakhega aur planner ko context me milega."
+                ),
+                "evidence": len(items),
+                "payload": {"instruction": example, "capabilities": best_caps},
+            }
+        )
 
     # 2) Baar-baar fail hone wali cheez -> reliability hint proposal
-    fail_counter: Counter = Counter()
+    fail_counter: Counter[str] = Counter()
     fail_example: dict[str, str] = {}
     for e in exps:
         for f in e.get("failures") or []:
@@ -216,56 +236,74 @@ def mine_patterns(store: dict[str, Any]) -> list[dict[str, Any]]:
     for fk, count in fail_counter.most_common(3):
         if count < 2:
             continue
-        drafts.append({
-            "kind": "reliability",
-            "key": f"reliability:{fk}",
-            "title": f"Failure pattern ({count}x): {fail_example[fk][:60]}",
-            "detail": (
-                "Ye failure baar-baar aaya hai. Hint save karne se brain agli baar "
-                "isko dhyan rakhega aur purana fail hua rasta repeat nahi karega."
-            ),
-            "evidence": count,
-            "payload": {"hint_text": f"Dhyan do: ye failure pehle aa chuka hai — '{fail_example[fk]}'. Wahi rasta bina soche repeat mat karo."},
-        })
+        drafts.append(
+            {
+                "kind": "reliability",
+                "key": f"reliability:{fk}",
+                "title": f"Failure pattern ({count}x): {fail_example[fk][:60]}",
+                "detail": (
+                    "Ye failure baar-baar aaya hai. Hint save karne se brain agli baar "
+                    "isko dhyan rakhega aur purana fail hua rasta repeat nahi karega."
+                ),
+                "evidence": count,
+                "payload": {
+                    "hint_text": f"Dhyan do: ye failure pehle aa chuka hai — '{fail_example[fk]}'. Wahi rasta bina soche repeat mat karo."
+                },
+            }
+        )
 
     # 3) Sabse zyada use hone wala agent -> routing hint proposal
-    agent_counter: Counter = Counter(e.get("agent") for e in exps if e.get("agent"))
+    agent_counter: Counter[str] = Counter(e.get("agent") for e in exps if e.get("agent"))
     if agent_counter:
         top_agent, top_count = agent_counter.most_common(1)[0]
         if top_count >= 5:
-            drafts.append({
-                "kind": "routing",
-                "key": f"routing:{top_agent}",
-                "title": f"User aksar '{top_agent}' agent ka kaam karta hai ({top_count}x)",
-                "detail": "Routing hint save karne se brain samajhega ki tumhare kaam zyadatar is agent ke hote hain.",
-                "evidence": top_count,
-                "payload": {"hint_text": f"User ke kaam zyadatar '{top_agent}' agent se hote hain — similar kaam me isko pehle socho."},
-            })
+            drafts.append(
+                {
+                    "kind": "routing",
+                    "key": f"routing:{top_agent}",
+                    "title": f"User aksar '{top_agent}' agent ka kaam karta hai ({top_count}x)",
+                    "detail": "Routing hint save karne se brain samajhega ki tumhare kaam zyadatar is agent ke hote hain.",
+                    "evidence": top_count,
+                    "payload": {
+                        "hint_text": f"User ke kaam zyadatar '{top_agent}' agent se hote hain — similar kaam me isko pehle socho."
+                    },
+                }
+            )
     # 4) Pakka chalne wali capability -> stable hint proposal
-    _ok_counter: Counter = Counter()
-    _fail_counter: Counter = Counter()
+    _ok_counter: Counter[str] = Counter()
+    _fail_counter: Counter[str] = Counter()
     for e in exps:
         for c in e.get("capabilities") or []:
             if e.get("status") == "completed":
                 _ok_counter[c] += 1
             else:
                 _fail_counter[c] += 1
-    _stable = [(c, n) for c, n in _ok_counter.most_common() if n >= 3 and _fail_counter.get(c, 0) == 0][:2]
+    _stable = [
+        (c, n) for c, n in _ok_counter.most_common() if n >= 3 and _fail_counter.get(c, 0) == 0
+    ][:2]
     for cap_name, n_ok in _stable:
-        drafts.append({
-            "kind": "stable_capability",
-            "key": f"stable:{cap_name}",
-            "title": f"Pakka chalta hai: {cap_name} ({n_ok}x success, 0 fail)",
-            "detail": "Ye capability tumhare system par bina fail hue chalti rahi hai — hint save karne se brain similar kaam me isko prefer karega.",
-            "evidence": n_ok,
-            "payload": {"hint_text": f"'{cap_name}' capability is system par {n_ok} baar bina fail hue chali hai — similar kaam me isko prefer karo."},
-        })
+        drafts.append(
+            {
+                "kind": "stable_capability",
+                "key": f"stable:{cap_name}",
+                "title": f"Pakka chalta hai: {cap_name} ({n_ok}x success, 0 fail)",
+                "detail": "Ye capability tumhare system par bina fail hue chalti rahi hai — hint save karne se brain similar kaam me isko prefer karega.",
+                "evidence": n_ok,
+                "payload": {
+                    "hint_text": f"'{cap_name}' capability is system par {n_ok} baar bina fail hue chali hai — similar kaam me isko prefer karo."
+                },
+            }
+        )
     return drafts
 
 
 def make_proposals(store: dict[str, Any]) -> list[dict[str, Any]]:
     """Mining se naye proposals banao (purane proposed/applied se dedup)."""
-    known = {p.get("payload", {}).get("key") for p in store["proposals"] if p.get("payload", {}).get("key")}
+    known = {
+        p.get("payload", {}).get("key")
+        for p in store["proposals"]
+        if p.get("payload", {}).get("key")
+    }
     known |= {p.get("key") for p in store["proposals"] if p.get("key")}
     created: list[dict[str, Any]] = []
     for draft in mine_patterns(store):
@@ -295,30 +333,41 @@ def apply_proposal(store: dict[str, Any], proposal_id: str) -> dict[str, Any] | 
         if p.get("id") != proposal_id:
             continue
         if p.get("status") == "applied":
-            return p
+            applied_p: dict[str, Any] = p
+            return applied_p
         payload = p.get("payload") or {}
-        if p.get("kind") == "macro" and payload.get("instruction"):
-            if not any(m.get("instruction") == payload["instruction"] for m in store["macros"]):
-                store["macros"].append({
+        if (
+            p.get("kind") == "macro"
+            and payload.get("instruction")
+            and not any(m.get("instruction") == payload["instruction"] for m in store["macros"])
+        ):
+            store["macros"].append(
+                {
                     "id": _new_id("macro"),
-                    "name": "learned:" + normalize_instruction(payload["instruction"])[:30].replace(" ", "_"),
+                    "name": "learned:"
+                    + normalize_instruction(payload["instruction"])[:30].replace(" ", "_"),
                     "instruction": payload["instruction"],
                     "capabilities": payload.get("capabilities") or [],
                     "at": _now(),
-                })
+                }
+            )
         if payload.get("hint_text"):
             record_hint(store, payload["hint_text"], source="brain_dev")
         if payload.get("preference_text"):
             record_preference(store, payload["preference_text"])
         p["status"] = "applied"
         p["applied_at"] = _now()
-        return p
+        done_p: dict[str, Any] = p
+        return done_p
     return None
 
 
 # --------------------------------------------------------------- example bank / context
 
-def relevant_examples(store: dict[str, Any], instruction: str, *, limit: int = 3) -> list[dict[str, Any]]:
+
+def relevant_examples(
+    store: dict[str, Any], instruction: str, *, limit: int = 3
+) -> list[dict[str, Any]]:
     """Successful purane kaam jo is instruction se milte hain (few-shot seekhna)."""
     want = _tokens(instruction)
     scored: list[tuple[int, dict[str, Any]]] = []
@@ -331,7 +380,11 @@ def relevant_examples(store: dict[str, Any], instruction: str, *, limit: int = 3
             scored.append((overlap, e))
     scored.sort(key=lambda x: -x[0])
     return [
-        {"instruction": e.get("instruction", ""), "capabilities": e.get("capabilities") or [], "agent": e.get("agent") or ""}
+        {
+            "instruction": e.get("instruction", ""),
+            "capabilities": e.get("capabilities") or [],
+            "agent": e.get("agent") or "",
+        }
         for _, e in scored[:limit]
     ]
 
@@ -352,17 +405,25 @@ def planner_context(store: dict[str, Any], instruction: str) -> str:
         for _c in _e.get("capabilities") or []:
             _slot = _rel.setdefault(_c, {"ok": 0, "fail": 0})
             _slot["ok" if _e.get("status") == "completed" else "fail"] += 1
-    _bad = [f"{c} (fail {v['fail']}x)" for c, v in _rel.items() if v["fail"] >= 2 and v["fail"] >= v["ok"]]
+    _bad = [
+        f"{c} (fail {v['fail']}x)"
+        for c, v in _rel.items()
+        if v["fail"] >= 2 and v["fail"] >= v["ok"]
+    ]
     if _bad:
         lines.append("Dhyan do — ye pehle fail hue hain, inpar bharosa kam rakho:")
         lines += [f"- {b}" for b in _bad[:4]]
-    _good = [f"{c} ({v['ok']}x bina fail)" for c, v in _rel.items() if v["ok"] >= 3 and v["fail"] == 0]
+    _good = [
+        f"{c} ({v['ok']}x bina fail)" for c, v in _rel.items() if v["ok"] >= 3 and v["fail"] == 0
+    ]
     if _good:
         lines.append("Pakka chalne wale kaam (trustworthy capabilities):")
         lines += [f"- {g}" for g in _good[:4]]
     examples = relevant_examples(store, instruction, limit=3)
     if examples:
-        lines.append("Past successful examples (khud seekhe hue, in jaisa pattern follow karo agar fit baithe):")
+        lines.append(
+            "Past successful examples (khud seekhe hue, in jaisa pattern follow karo agar fit baithe):"
+        )
         for ex in examples:
             lines.append(f"- '{ex['instruction'][:80]}' -> {', '.join(ex['capabilities'])}")
     if store["macros"]:
@@ -378,24 +439,36 @@ def training_data(store: dict[str, Any]) -> list[dict[str, Any]]:
     out = []
     for e in store["experiences"]:
         if e.get("status") == "completed" and e.get("capabilities"):
-            out.append({
-                "instruction": e.get("instruction", ""),
-                "agent": e.get("agent") or "",
-                "capabilities": e.get("capabilities") or [],
-            })
+            out.append(
+                {
+                    "instruction": e.get("instruction", ""),
+                    "agent": e.get("agent") or "",
+                    "capabilities": e.get("capabilities") or [],
+                }
+            )
     return out
 
 
 # --------------------------------------------------------------- report
 
+
 def _stage(experiences: int) -> tuple[str, str]:
     if experiences < 10:
         return "1 · Shuruaat", "Brain seekhna shuru kar raha hai — thode experiences aur chahiye."
     if experiences < 30:
-        return "2 · Seekh raha hai", "Patterns dikhne lage hain — brain apne kaam se seekh raha hai."
+        return (
+            "2 · Seekh raha hai",
+            "Patterns dikhne lage hain — brain apne kaam se seekh raha hai.",
+        )
     if experiences < 100:
-        return "3 · Adaptive", "Brain kaafi patterns jaanta hai aur purane successful examples use karta hai."
-    return "4 · Self-developing", "Brain lagatar khud ko improve kar raha hai (memory + patterns + examples se)."
+        return (
+            "3 · Adaptive",
+            "Brain kaafi patterns jaanta hai aur purane successful examples use karta hai.",
+        )
+    return (
+        "4 · Self-developing",
+        "Brain lagatar khud ko improve kar raha hai (memory + patterns + examples se).",
+    )
 
 
 def learning_report(store: dict[str, Any], *, lessons_count: int = 0) -> dict[str, Any]:

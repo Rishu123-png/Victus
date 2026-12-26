@@ -64,7 +64,9 @@ def test_chat_screen_and_coding_triggers(tmp_path) -> None:
     svc = VictusService(str(tmp_path / "t.db"), workspace_root=str(tmp_path))
 
     r = svc.chat("screen par kya hai")
-    assert r["mode"] == "screen_control" and "Approve" in r["reply"]  # bina approval screen nahi padhta
+    assert (
+        r["mode"] == "screen_control" and "Approve" in r["reply"]
+    )  # bina approval screen nahi padhta
 
     r2 = svc.chat("chrome kholo")
     assert r2["mode"] == "screen_control"
@@ -96,8 +98,10 @@ def test_no_model_mode(tmp_path) -> None:
     bs = svc.brain_status()
     assert bs["offline_capable"] is True and bs["model_required"] is False
 
-    html = (Path(__file__).parent.parent / "src" / "victus" / "dashboard.html").read_text(encoding="utf-8")
+    html = (Path(__file__).parent.parent / "src" / "victus" / "dashboard.html").read_text(
+        encoding="utf-8"
+    )
     assert "Model install karna" in html and "Brain OFF matlab" not in html
 
-    app_agent = [a for a in svc.agents_status()["agents"] if a["name"] == "app"][0]
+    app_agent = next(a for a in svc.agents_status()["agents"] if a["name"] == "app")
     assert any("Screen padhna" in n for n in app_agent["notes"])

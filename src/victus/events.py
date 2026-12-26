@@ -164,9 +164,7 @@ class EventStore:
             conn.rollback()
         conn.execute("BEGIN IMMEDIATE")
         try:
-            row = conn.execute(
-                "SELECT seq, hash FROM events ORDER BY seq DESC LIMIT 1"
-            ).fetchone()
+            row = conn.execute("SELECT seq, hash FROM events ORDER BY seq DESC LIMIT 1").fetchone()
             seq = (row[0] + 1) if row else 1
             prev_hash = row[1] if row else GENESIS_HASH
             pl = dict(payload or {})

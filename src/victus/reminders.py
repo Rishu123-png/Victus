@@ -19,12 +19,23 @@ def _iso(ts: float) -> str:
 
 
 _UNIT_SECONDS = {
-    "second": 1, "seconds": 1, "sec": 1, "secs": 1,
-    "minute": 60, "minutes": 60, "min": 60, "mins": 60,
-    "hour": 3600, "hours": 3600, "hr": 3600, "hrs": 3600,
+    "second": 1,
+    "seconds": 1,
+    "sec": 1,
+    "secs": 1,
+    "minute": 60,
+    "minutes": 60,
+    "min": 60,
+    "mins": 60,
+    "hour": 3600,
+    "hours": 3600,
+    "hr": 3600,
+    "hrs": 3600,
 }
-_DELAY_RE = re.compile(r"(\d+)\s*(seconds?|secs?|minutes?|mins?|hours?|hrs?)\b", re.I)
-_DELAY_TAIL_RE = re.compile(r"^\s*in\s+\d+\s*(seconds?|secs?|minutes?|mins?|hours?|hrs?)\b", re.I)
+_DELAY_RE = re.compile(r"(\d+)\s*(seconds?|secs?|minutes?|mins?|hours?|hrs?)\b", re.IGNORECASE)
+_DELAY_TAIL_RE = re.compile(
+    r"^\s*in\s+\d+\s*(seconds?|secs?|minutes?|mins?|hours?|hrs?)\b", re.IGNORECASE
+)
 
 
 def parse_delay_seconds(text: str) -> int | None:
@@ -32,7 +43,11 @@ def parse_delay_seconds(text: str) -> int | None:
     t = text or ""
     m = _DELAY_RE.search(t)
     if m:
-        unit = m.group(2).lower().rstrip("s") if not m.group(2).lower().endswith("ss") else m.group(2).lower()
+        unit = (
+            m.group(2).lower().rstrip("s")
+            if not m.group(2).lower().endswith("ss")
+            else m.group(2).lower()
+        )
         key = m.group(2).lower()
         if key not in _UNIT_SECONDS and unit in _UNIT_SECONDS:
             key = unit
@@ -48,12 +63,12 @@ def parse_delay_seconds(text: str) -> int | None:
 def extract_reminder_text(text: str) -> str:
     """'remind me in 10 minutes to call mom' -> 'call mom'."""
     t = (text or "").strip()
-    t = re.sub(r"^\s*(victus\s*,?\s*)?remind\s+me\b", "", t, flags=re.I)
+    t = re.sub(r"^\s*(victus\s*,?\s*)?remind\s+me\b", "", t, flags=re.IGNORECASE)
     t = _DELAY_TAIL_RE.sub("", t)
-    t = re.sub(r"^\s*to\b", "", t, flags=re.I)
-    t = re.sub(r"^\s*(mujhe\s+)?yaad\s+(dila|dilana|karna)\b", "", t, flags=re.I)
+    t = re.sub(r"^\s*to\b", "", t, flags=re.IGNORECASE)
+    t = re.sub(r"^\s*(mujhe\s+)?yaad\s+(dila|dilana|karna)\b", "", t, flags=re.IGNORECASE)
     t = _DELAY_TAIL_RE.sub("", t)
-    t = re.sub(r"^\s*to\b", "", t, flags=re.I)
+    t = re.sub(r"^\s*to\b", "", t, flags=re.IGNORECASE)
     t = re.sub(r"^[,:\-\s]+", "", t)
     return t.strip() or (text or "").strip()
 

@@ -25,7 +25,7 @@ def _reject_unsafe_numbers(value: Any) -> None:
     if isinstance(value, int):
         return
     if isinstance(value, float):
-        raise ValueError(
+        raise ValueError(  # noqa: TRY004 -- disallowed value in canonical form; ValueError is this module's contract
             "floats are not allowed in canonical JSON; use int or a string/Decimal string"
         )
     if isinstance(value, str) or value is None:

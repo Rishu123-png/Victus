@@ -7,8 +7,7 @@ import sys
 from victus import agents, app_control, mcp, planner, webtools
 from victus.service import VictusService, demo_caps
 
-
-FAKE_MCP_SERVER = '''
+FAKE_MCP_SERVER = """
 import json, sys
 for line in sys.stdin:
     line = line.strip()
@@ -24,7 +23,7 @@ for line in sys.stdin:
     elif method == "tools/call":
         args = (msg.get("params") or {}).get("arguments") or {}
         print(json.dumps({"jsonrpc": "2.0", "id": mid, "result": {"content": [{"type": "text", "text": str(args.get("text", ""))}]}}), flush=True)
-'''
+"""
 
 
 def _fake_server(tmp_path):
@@ -69,7 +68,9 @@ def test_morning_brief_and_memory_chat(tmp_path, monkeypatch) -> None:
     monkeypatch.setattr(
         webtools,
         "search_web",
-        lambda *a, **k: {"results": [{"title": "Test headline aaj ki", "url": "https://example.com"}]},
+        lambda *a, **k: {
+            "results": [{"title": "Test headline aaj ki", "url": "https://example.com"}]
+        },
     )
     svc = VictusService(str(tmp_path / "t.db"), workspace_root=str(tmp_path))
     svc.set_reminder("test oven chalana", 600)

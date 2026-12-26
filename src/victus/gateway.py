@@ -189,7 +189,9 @@ class OpenAICompatibleProvider:
                 raise ModelUnavailable(f"{model}: {detail}") from e
             raise GatewayError(f"{self.provider_name} HTTP {e.code}: {detail}") from e
         except urllib.error.URLError as e:
-            raise GatewayError(f"{self.provider_name} unreachable at {self.base_url}: {e.reason}") from e
+            raise GatewayError(
+                f"{self.provider_name} unreachable at {self.base_url}: {e.reason}"
+            ) from e
 
 
 class GroqProvider(OpenAICompatibleProvider):

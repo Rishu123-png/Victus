@@ -11,7 +11,9 @@ import platform
 import shutil
 import subprocess
 import tempfile
-from typing import Any, Mapping
+from collections.abc import Mapping
+from pathlib import Path
+from typing import Any
 
 
 def _mem_linux() -> dict[str, Any]:
@@ -30,6 +32,13 @@ def _mem_linux() -> dict[str, Any]:
         }
     except Exception:
         return {}
+
+
+def _windll() -> Any:
+    """Windows-only ctypes.windll; dusre platforms par None (caller try/except me hai)."""
+    import ctypes
+
+    return getattr(ctypes, "windll", None)
 
 
 def _mem_windows() -> dict[str, Any]:
@@ -51,7 +60,7 @@ def _mem_windows() -> dict[str, Any]:
 
         ms = MS()
         ms.dwLength = ctypes.sizeof(MS)
-        if ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(ms)):
+        if _windll().kernel32.GlobalMemoryStatusEx(ctypes.byref(ms)):
             return {
                 "total_mb": round(ms.ullTotalPhys / 1048576),
                 "available_mb": round(ms.ullAvailPhys / 1048576),
@@ -69,8 +78,8 @@ def _battery_linux() -> dict[str, Any] | None:
         for name in os.listdir(base):
             if not name.startswith("BAT"):
                 continue
-            cap = open(os.path.join(base, name, "capacity"), encoding="utf-8").read().strip()
-            status = open(os.path.join(base, name, "status"), encoding="utf-8").read().strip()
+            cap = Path(base, name, "capacity").read_text(encoding="utf-8").strip()
+            status = Path(base, name, "status").read_text(encoding="utf-8").strip()
             return {"percent": int(cap), "status": status}
     except Exception:
         pass
@@ -92,7 +101,7 @@ def _battery_windows() -> dict[str, Any] | None:
             ]
 
         s = SPS()
-        if ctypes.windll.kernel32.GetSystemPowerStatus(ctypes.byref(s)) and s.BatteryLifePercent != 255:
+        if _windll().kernel32.GetSystemPowerStatus(ctypes.byref(s)) and s.BatteryLifePercent != 255:
             return {"percent": int(s.BatteryLifePercent), "plugged_in": bool(s.ACLineStatus)}
     except Exception:
         pass
@@ -106,9 +115,7 @@ def _uptime_seconds() -> float | None:
     except Exception:
         pass
     try:
-        import ctypes
-
-        return ctypes.windll.kernel32.GetTickCount64() / 1000.0
+        return float(_windll().kernel32.GetTickCount64()) / 1000.0
     except Exception:
         return None
 
@@ -136,9 +143,16 @@ def _top_processes(limit: int = 5) -> list[dict[str, Any]]:
     # Windows best-effort via PowerShell
     try:
         out = subprocess.run(
-            ["powershell", "-NoProfile", "-Command",
-             "Get-Process | Sort-Object CPU -Descending | Select-Object -First 5 Name,Id | ConvertTo-Csv -NoTypeInformation"],
-            capture_output=True, text=True, timeout=6,
+            [
+                "powershell",
+                "-NoProfile",
+                "-Command",
+                "Get-Process | Sort-Object CPU -Descending | Select-Object -First 5 Name,Id | ConvertTo-Csv -NoTypeInformation",
+            ],
+            capture_output=True,
+            text=True,
+            timeout=6,
+            check=False,
         )
         lines = [l for l in out.stdout.splitlines() if l.strip()][1:]
         res: list[dict[str, Any]] = []
@@ -152,7 +166,9 @@ def _top_processes(limit: int = 5) -> list[dict[str, Any]]:
 
 
 def summarize(info: Mapping[str, Any]) -> str:
-    lines = [f"PC status — {info.get('platform')} {info.get('platform_release')} ({info.get('hostname')})"]
+    lines = [
+        f"PC status — {info.get('platform')} {info.get('platform_release')} ({info.get('hostname')})"
+    ]
     m = info.get("memory_mb") or {}
     if m.get("total_mb"):
         lines.append(
@@ -174,9 +190,13 @@ def summarize(info: Mapping[str, Any]) -> str:
         lines.append(f"Battery: {b.get('percent')}%" + extra)
     if info.get("uptime_minutes") is not None:
         mins = info["uptime_minutes"]
-        lines.append(f"Uptime: {mins} minutes ({mins / 60:.1f} hours) · CPU cores: {info.get('cpu_count')}")
+        lines.append(
+            f"Uptime: {mins} minutes ({mins / 60:.1f} hours) · CPU cores: {info.get('cpu_count')}"
+        )
     if info.get("temp_junk_mb"):
-        lines.append(f"Temp files: {info['temp_junk_mb']} MB (Victus auto-delete nahi karta — sirf report)")
+        lines.append(
+            f"Temp files: {info['temp_junk_mb']} MB (Victus auto-delete nahi karta — sirf report)"
+        )
     tp = info.get("top_processes") or []
     if tp:
         lines.append("Top processes: " + ", ".join(str(p.get("name")) for p in tp))

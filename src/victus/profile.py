@@ -8,7 +8,6 @@ from typing import Any
 
 from .executor import now
 
-
 DEFAULT_PROFILE: dict[str, Any] = {
     "name": "Victus Project",
     "user_name": "Boss",

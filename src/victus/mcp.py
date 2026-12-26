@@ -18,7 +18,7 @@ import os
 import subprocess
 import threading
 import time
-from typing import Any
+from typing import Any, Self
 
 
 class McpStdioClient:
@@ -32,20 +32,19 @@ class McpStdioClient:
         self.command = [str(c) for c in (command or [])]
         self.cwd = cwd
         self.timeout = float(timeout)
-        self._proc: subprocess.Popen | None = None
+        self._proc: subprocess.Popen[str] | None = None
         self._next_id = 1
         self._stderr_chunks: list[str] = []
         self._read_buf: bytes = b""
 
-    def __enter__(self) -> "McpStdioClient":
+    def __enter__(self) -> Self:
         self.start()
         return self
 
-    def __exit__(self, *exc: Any) -> bool:
+    def __exit__(self, *exc: object) -> None:
         self.close()
-        return False
 
-    def start(self) -> "McpStdioClient":
+    def start(self) -> McpStdioClient:
         if not self.command:
             raise ValueError("MCP command khali hai")
         self._proc = subprocess.Popen(
@@ -116,6 +115,7 @@ class McpStdioClient:
         stream = self._proc.stdout
         if os.name == "posix":
             import select
+
             fd = stream.fileno()
             while True:
                 if b"\n" in self._read_buf:
@@ -134,13 +134,17 @@ class McpStdioClient:
                         return line.decode("utf-8", errors="replace")
                     return ""
                 self._read_buf += chunk
-        import queue, threading
-        result_q: queue.Queue = queue.Queue(maxsize=1)
+        import queue
+        import threading
+
+        result_q: queue.Queue[str] = queue.Queue(maxsize=1)
+
         def _reader() -> None:
             try:
                 result_q.put(stream.readline())
             except Exception:
                 result_q.put("")
+
         threading.Thread(target=_reader, daemon=True).start()
         remaining = deadline - time.time()
         if remaining <= 0:

@@ -12,7 +12,8 @@ import json
 import os
 import platform
 import urllib.request
-from typing import Any, Callable
+from collections.abc import Callable
+from typing import Any
 
 DEFAULT_BASE_URL = "http://127.0.0.1:11434/v1"
 DEFAULT_MODEL = "qwen3:8b"
@@ -20,7 +21,8 @@ DEFAULT_MODEL = "qwen3:8b"
 
 def _probe_tags(url: str, timeout: float = 2.5) -> dict[str, Any]:
     with urllib.request.urlopen(url, timeout=timeout) as resp:
-        return json.loads(resp.read().decode("utf-8", errors="replace"))
+        data: dict[str, Any] = json.loads(resp.read().decode("utf-8", errors="replace"))
+        return data
 
 
 def detect_ollama(
@@ -40,7 +42,7 @@ def detect_ollama(
             if isinstance(m, dict) and m.get("name")
         ]
         return {"reachable": True, "url": url, "models": models, "error": None}
-    except Exception as e:  # noqa: BLE001
+    except Exception as e:
         return {"reachable": False, "url": url, "models": [], "error": str(e)}
 
 
@@ -127,4 +129,5 @@ def pull_model(
         method="POST",
     )
     with urllib.request.urlopen(req, timeout=timeout) as resp:
-        return json.loads(resp.read().decode("utf-8", errors="replace"))
+        data: dict[str, Any] = json.loads(resp.read().decode("utf-8", errors="replace"))
+        return data

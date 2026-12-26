@@ -9,10 +9,15 @@ from __future__ import annotations
 import pytest
 
 from victus import kernel, tasks
+from victus.approval import (
+    ExpiredError,
+    MemoryLeaseLedger,
+    PayloadMismatchError,
+    ReplayError,
+    make_lease,
+)
 from victus.events import EventStore
-from victus.executor import Executor, new_id, now
-from victus.approval import ExpiredError, MemoryLeaseLedger, PayloadMismatchError, ReplayError, make_lease
-from victus.executor import step_approval_payload
+from victus.executor import Executor, new_id, now, step_approval_payload
 from victus.kernel import Capability, Channel, Effect, Grant, Taint
 
 
@@ -221,7 +226,7 @@ def test_approval_request_contains_payload_digest(store: EventStore) -> None:
     assert out.needs_approval
     assert out.payload["payload_digest"]
     assert out.payload["proposal_id"]
-    req = [e for e in store.read(task_id=state.task_id) if e.type == "approval.requested"][0]
+    req = next(e for e in store.read(task_id=state.task_id) if e.type == "approval.requested")
     assert req.payload["payload_digest"] == out.payload["payload_digest"]
     assert req.payload["payload"]["task_id"] == state.task_id
     assert req.payload["payload"]["step_id"] == "s1"
@@ -235,7 +240,13 @@ def test_approved_step_executes_after_valid_lease(store: EventStore) -> None:
     assert out.needs_approval
 
     ledger = MemoryLeaseLedger()
-    _grant(ledger=ledger, store=store, task_id=state.task_id, step=step, payload=dict(out.payload["payload"]))
+    _grant(
+        ledger=ledger,
+        store=store,
+        task_id=state.task_id,
+        step=step,
+        payload=dict(out.payload["payload"]),
+    )
     res = ex.execute_approved_step(state, step, lease_id="lease1", ledger=ledger)
     assert res.ok
     refreshed = tasks.fold(state.task_id, store.read(task_id=state.task_id))
@@ -250,7 +261,9 @@ def test_approved_step_rejects_payload_swap(store: EventStore) -> None:
     ex.run_step(state, step)
 
     ledger = MemoryLeaseLedger()
-    _grant(ledger=ledger, store=store, task_id=state.task_id, step=step)  # approves original payload
+    _grant(
+        ledger=ledger, store=store, task_id=state.task_id, step=step
+    )  # approves original payload
     tampered = step_approval_payload(state.task_id, step)
     tampered["resource"] = "~/VICTUS/exports/other.mp4"
     with pytest.raises(PayloadMismatchError):
@@ -320,7 +333,9 @@ def test_approved_step_rejects_when_payload_channel_differs(store: EventStore) -
     )
     # Reconstructing default payload for a different channel must not match.
     with pytest.raises(PayloadMismatchError):
-        ex.execute_approved_step(state, step, lease_id="lease1", ledger=ledger, channel=Channel.REMOTE)
+        ex.execute_approved_step(
+            state, step, lease_id="lease1", ledger=ledger, channel=Channel.REMOTE
+        )
 
 
 def test_cannot_run_step_not_in_plan(store: EventStore) -> None:

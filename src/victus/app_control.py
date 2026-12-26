@@ -16,15 +16,28 @@ import platform
 import shutil
 import subprocess
 import tempfile
-from pathlib import Path
 from typing import Any
 
-
 ALLOWED_ACTIONS = {
-    "open_app", "focus_window", "type_text", "hotkey", "list_windows",
-    "open_url", "screen_info", "screenshot", "active_window",
-    "click", "double_click", "right_click", "move_mouse", "scroll",
-    "lock_pc", "clipboard_read", "clipboard_write", "set_brightness", "read_screen",
+    "open_app",
+    "focus_window",
+    "type_text",
+    "hotkey",
+    "list_windows",
+    "open_url",
+    "screen_info",
+    "screenshot",
+    "active_window",
+    "click",
+    "double_click",
+    "right_click",
+    "move_mouse",
+    "scroll",
+    "lock_pc",
+    "clipboard_read",
+    "clipboard_write",
+    "set_brightness",
+    "read_screen",
 }
 ALLOWED_APPS = {
     "notepad": "notepad.exe",
@@ -55,9 +68,28 @@ ALLOWED_APPS = {
 }
 KNOWN_OPEN_APPS = set(ALLOWED_APPS) | {"spotify", "discord", "paint", "wordpad", "vlc", "files"}
 ALLOWED_HOTKEYS = {
-    "ctrl+c", "ctrl+v", "ctrl+x", "ctrl+a", "ctrl+s", "ctrl+z", "ctrl+shift+z",
-    "alt+tab", "alt+f4", "enter", "esc", "tab", "shift+tab", "win+d", "win+e",
-    "ctrl+t", "ctrl+w", "ctrl+l", "ctrl+f", "ctrl+r", "f5", "ctrl+shift+i",
+    "ctrl+c",
+    "ctrl+v",
+    "ctrl+x",
+    "ctrl+a",
+    "ctrl+s",
+    "ctrl+z",
+    "ctrl+shift+z",
+    "alt+tab",
+    "alt+f4",
+    "enter",
+    "esc",
+    "tab",
+    "shift+tab",
+    "win+d",
+    "win+e",
+    "ctrl+t",
+    "ctrl+w",
+    "ctrl+l",
+    "ctrl+f",
+    "ctrl+r",
+    "f5",
+    "ctrl+shift+i",
 }
 
 
@@ -74,13 +106,16 @@ def validate_action(action: str, args: dict[str, Any] | None = None) -> dict[str
         app = str(args.get("app") or "").strip().lower()
         if not app:
             raise ValueError("open_app requires 'app'")
-        if app not in ALLOWED_APPS and not app.endswith((".exe", ".lnk")):
-            if not (len(app) > 3 and app[1:3] == ":\\"):
-                raise ValueError(f"app not in allowlist: {app}")
+        if (
+            app not in ALLOWED_APPS
+            and not app.endswith((".exe", ".lnk"))
+            and not (len(app) > 3 and app[1:3] == ":\\")
+        ):
+            raise ValueError(f"app not in allowlist: {app}")
         args["app"] = app
     if action == "open_url":
         url = str(args.get("url") or "").strip()
-        if not (url.startswith("https://") or url.startswith("http://")):
+        if not url.startswith(("https://", "http://")):
             raise ValueError("open_url requires http/https url")
         args["url"] = url[:2000]
     if action == "focus_window":
@@ -132,14 +167,23 @@ def validate_action(action: str, args: dict[str, Any] | None = None) -> dict[str
 
 
 def _powershell() -> str:
-    return shutil.which("powershell") or shutil.which("powershell.exe") or shutil.which("pwsh") or "powershell"
+    return (
+        shutil.which("powershell")
+        or shutil.which("powershell.exe")
+        or shutil.which("pwsh")
+        or "powershell"
+    )
 
 
 def _run_powershell(script: str, *, timeout_s: int = 30) -> dict[str, Any]:
     ps = _powershell()
     proc = subprocess.run(
         [ps, "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", script],
-        capture_output=True, text=True, timeout=timeout_s, shell=False,
+        capture_output=True,
+        text=True,
+        timeout=timeout_s,
+        shell=False,
+        check=False,
     )
     return {
         "ok": proc.returncode == 0,
@@ -168,26 +212,56 @@ def _clipboard_read() -> dict[str, Any]:
         if plat == "Windows":
             r = subprocess.run(
                 ["powershell", "-NoProfile", "-Command", "Get-Clipboard"],
-                capture_output=True, text=True, timeout=10,
+                capture_output=True,
+                text=True,
+                timeout=10,
+                check=False,
             )
-            return {"ok": r.returncode == 0, "action": "clipboard_read", "supported": True,
-                    "platform": plat, "text": (r.stdout or "")[:4000]}
+            return {
+                "ok": r.returncode == 0,
+                "action": "clipboard_read",
+                "supported": True,
+                "platform": plat,
+                "text": (r.stdout or "")[:4000],
+            }
         if plat == "Darwin":
-            r = subprocess.run(["pbpaste"], capture_output=True, text=True, timeout=10)
-            return {"ok": r.returncode == 0, "action": "clipboard_read", "supported": True,
-                    "platform": plat, "text": (r.stdout or "")[:4000]}
-        for cmd in (["xclip", "-o", "-selection", "clipboard"],
-                    ["xsel", "--clipboard", "--output"],
-                    ["wl-paste"]):
+            r = subprocess.run(["pbpaste"], capture_output=True, text=True, timeout=10, check=False)
+            return {
+                "ok": r.returncode == 0,
+                "action": "clipboard_read",
+                "supported": True,
+                "platform": plat,
+                "text": (r.stdout or "")[:4000],
+            }
+        for cmd in (
+            ["xclip", "-o", "-selection", "clipboard"],
+            ["xsel", "--clipboard", "--output"],
+            ["wl-paste"],
+        ):
             if shutil.which(cmd[0]):
-                r = subprocess.run(cmd, capture_output=True, text=True, timeout=10)
-                return {"ok": r.returncode == 0, "action": "clipboard_read", "supported": True,
-                        "platform": plat, "text": (r.stdout or "")[:4000]}
-        return {"ok": False, "action": "clipboard_read", "supported": False, "platform": plat,
-                "error": "Linux par clipboard tool (xclip/xsel/wl-clipboard) installed nahi hai"}
-    except Exception as e:  # noqa: BLE001
-        return {"ok": False, "action": "clipboard_read", "supported": True,
-                "platform": plat, "error": str(e)}
+                r = subprocess.run(cmd, capture_output=True, text=True, timeout=10, check=False)
+                return {
+                    "ok": r.returncode == 0,
+                    "action": "clipboard_read",
+                    "supported": True,
+                    "platform": plat,
+                    "text": (r.stdout or "")[:4000],
+                }
+        return {
+            "ok": False,
+            "action": "clipboard_read",
+            "supported": False,
+            "platform": plat,
+            "error": "Linux par clipboard tool (xclip/xsel/wl-clipboard) installed nahi hai",
+        }
+    except Exception as e:
+        return {
+            "ok": False,
+            "action": "clipboard_read",
+            "supported": True,
+            "platform": plat,
+            "error": str(e),
+        }
 
 
 def _clipboard_write(text: str) -> dict[str, Any]:
@@ -199,22 +273,57 @@ def _clipboard_write(text: str) -> dict[str, Any]:
             enc = base64.b64encode(data.encode("utf-8")).decode("ascii")
             script = f"$t=[Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('{enc}')); Set-Clipboard -Value $t; 'ok'"
             r = _run_powershell(script)
-            r.update({"action": "clipboard_write", "supported": True, "platform": plat, "chars": len(data)})
+            r.update(
+                {
+                    "action": "clipboard_write",
+                    "supported": True,
+                    "platform": plat,
+                    "chars": len(data),
+                }
+            )
             return r
         if plat == "Darwin":
-            r = subprocess.run(["pbcopy"], input=data, text=True, capture_output=True, timeout=10)
-            return {"ok": r.returncode == 0, "action": "clipboard_write", "supported": True,
-                    "platform": plat, "chars": len(data)}
-        for cmd in (["xclip", "-selection", "clipboard"], ["xsel", "--clipboard", "--input"], ["wl-copy"]):
+            cp = subprocess.run(
+                ["pbcopy"], input=data, text=True, capture_output=True, timeout=10, check=False
+            )
+            return {
+                "ok": cp.returncode == 0,
+                "action": "clipboard_write",
+                "supported": True,
+                "platform": plat,
+                "chars": len(data),
+            }
+        for cmd in (
+            ["xclip", "-selection", "clipboard"],
+            ["xsel", "--clipboard", "--input"],
+            ["wl-copy"],
+        ):
             if shutil.which(cmd[0]):
-                r = subprocess.run(cmd, input=data, text=True, capture_output=True, timeout=10)
-                return {"ok": r.returncode == 0, "action": "clipboard_write", "supported": True,
-                        "platform": plat, "chars": len(data)}
-        return {"ok": False, "action": "clipboard_write", "supported": False, "platform": plat,
-                "error": "Linux par clipboard tool (xclip/xsel/wl-clipboard) installed nahi hai"}
-    except Exception as e:  # noqa: BLE001
-        return {"ok": False, "action": "clipboard_write", "supported": True,
-                "platform": plat, "error": str(e)}
+                cp = subprocess.run(
+                    cmd, input=data, text=True, capture_output=True, timeout=10, check=False
+                )
+                return {
+                    "ok": cp.returncode == 0,
+                    "action": "clipboard_write",
+                    "supported": True,
+                    "platform": plat,
+                    "chars": len(data),
+                }
+        return {
+            "ok": False,
+            "action": "clipboard_write",
+            "supported": False,
+            "platform": plat,
+            "error": "Linux par clipboard tool (xclip/xsel/wl-clipboard) installed nahi hai",
+        }
+    except Exception as e:
+        return {
+            "ok": False,
+            "action": "clipboard_write",
+            "supported": True,
+            "platform": plat,
+            "error": str(e),
+        }
 
 
 def _screenshot_windows(out_path: str) -> dict[str, Any]:
@@ -232,7 +341,12 @@ def _screenshot_windows(out_path: str) -> dict[str, Any]:
     env["VICTUS_SHOT"] = out_path
     proc = subprocess.run(
         [_powershell(), "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", script],
-        capture_output=True, text=True, timeout=25, env=env, shell=False,
+        capture_output=True,
+        text=True,
+        timeout=25,
+        env=env,
+        shell=False,
+        check=False,
     )
     return {"ok": proc.returncode == 0 and os.path.exists(out_path), "exit_code": proc.returncode}
 
@@ -242,21 +356,63 @@ def _xplat_screenshot(out: str) -> dict[str, Any]:
     plat = platform.system()
     try:
         if plat == "Darwin":
-            r = subprocess.run(["screencapture", out], capture_output=True, text=True, timeout=20)
+            r = subprocess.run(
+                ["screencapture", out], capture_output=True, text=True, timeout=20, check=False
+            )
             if r.returncode == 0 and os.path.exists(out):
-                return {"ok": True, "supported": True, "action": "screenshot", "platform": plat, "path": out}
-            return {"ok": False, "supported": True, "action": "screenshot", "platform": plat, "error": (r.stderr or "screencapture fail")[:300]}
+                return {
+                    "ok": True,
+                    "supported": True,
+                    "action": "screenshot",
+                    "platform": plat,
+                    "path": out,
+                }
+            return {
+                "ok": False,
+                "supported": True,
+                "action": "screenshot",
+                "platform": plat,
+                "error": (r.stderr or "screencapture fail")[:300],
+            }
         if plat != "Windows":
-            for cmd in (["scrot", out], ["import", "-window", "root", out], ["gnome-screenshot", "-f", out], ["wayshot", "-f", out]):
+            for cmd in (
+                ["scrot", out],
+                ["import", "-window", "root", out],
+                ["gnome-screenshot", "-f", out],
+                ["wayshot", "-f", out],
+            ):
                 if shutil.which(cmd[0]):
-                    r = subprocess.run(cmd, capture_output=True, text=True, timeout=20)
+                    r = subprocess.run(cmd, capture_output=True, text=True, timeout=20, check=False)
                     if r.returncode == 0 and os.path.exists(out):
-                        return {"ok": True, "supported": True, "action": "screenshot", "platform": plat, "path": out}
-            return {"ok": False, "supported": False, "action": "screenshot", "platform": plat,
-                    "error": "Linux par screenshot tool (scrot/ImageMagick/gnome-screenshot) nahi mila"}
-    except Exception as e:  # noqa: BLE001
-        return {"ok": False, "supported": True, "action": "screenshot", "platform": plat, "error": str(e)[:300]}
-    return {"ok": False, "supported": False, "action": "screenshot", "platform": plat, "error": "unsupported platform"}
+                        return {
+                            "ok": True,
+                            "supported": True,
+                            "action": "screenshot",
+                            "platform": plat,
+                            "path": out,
+                        }
+            return {
+                "ok": False,
+                "supported": False,
+                "action": "screenshot",
+                "platform": plat,
+                "error": "Linux par screenshot tool (scrot/ImageMagick/gnome-screenshot) nahi mila",
+            }
+    except Exception as e:
+        return {
+            "ok": False,
+            "supported": True,
+            "action": "screenshot",
+            "platform": plat,
+            "error": str(e)[:300],
+        }
+    return {
+        "ok": False,
+        "supported": False,
+        "action": "screenshot",
+        "platform": plat,
+        "error": "unsupported platform",
+    }
 
 
 def _xplat_open_app(app: str) -> dict[str, Any]:
@@ -265,27 +421,81 @@ def _xplat_open_app(app: str) -> dict[str, Any]:
     name = str(app or "").strip().lower()
     try:
         if plat == "Darwin":
-            mac = {"chrome": "Google Chrome", "google chrome": "Google Chrome", "notepad": "TextEdit",
-                   "wordpad": "TextEdit", "calculator": "Calculator", "vscode": "Visual Studio Code",
-                   "code": "Visual Studio Code", "explorer": "Finder", "files": "Finder",
-                   "whatsapp": "WhatsApp", "spotify": "Spotify", "discord": "Discord",
-                   "telegram": "Telegram", "terminal": "Terminal", "settings": "System Settings",
-                   "edge": "Microsoft Edge", "firefox": "Firefox", "vlc": "VLC", "paint": "Paint"}
-            r = subprocess.run(["open", "-a", mac.get(name, name)], capture_output=True, text=True, timeout=15)
+            mac = {
+                "chrome": "Google Chrome",
+                "google chrome": "Google Chrome",
+                "notepad": "TextEdit",
+                "wordpad": "TextEdit",
+                "calculator": "Calculator",
+                "vscode": "Visual Studio Code",
+                "code": "Visual Studio Code",
+                "explorer": "Finder",
+                "files": "Finder",
+                "whatsapp": "WhatsApp",
+                "spotify": "Spotify",
+                "discord": "Discord",
+                "telegram": "Telegram",
+                "terminal": "Terminal",
+                "settings": "System Settings",
+                "edge": "Microsoft Edge",
+                "firefox": "Firefox",
+                "vlc": "VLC",
+                "paint": "Paint",
+            }
+            r = subprocess.run(
+                ["open", "-a", mac.get(name, name)],
+                capture_output=True,
+                text=True,
+                timeout=15,
+                check=False,
+            )
             if r.returncode == 0:
-                return {"ok": True, "supported": True, "action": "open_app", "app": name, "platform": plat, "started": True}
-            return {"ok": False, "supported": True, "action": "open_app", "app": name, "platform": plat, "error": (r.stderr or "open -a fail")[:300]}
+                return {
+                    "ok": True,
+                    "supported": True,
+                    "action": "open_app",
+                    "app": name,
+                    "platform": plat,
+                    "started": True,
+                }
+            return {
+                "ok": False,
+                "supported": True,
+                "action": "open_app",
+                "app": name,
+                "platform": plat,
+                "error": (r.stderr or "open -a fail")[:300],
+            }
         if plat == "Windows":
-            return {"ok": False, "supported": True, "action": "open_app", "app": name, "platform": plat, "error": "handled by windows bridge"}
+            return {
+                "ok": False,
+                "supported": True,
+                "action": "open_app",
+                "app": name,
+                "platform": plat,
+                "error": "handled by windows bridge",
+            }
         linux_open = {
-            "chrome": ["google-chrome", "chromium", "chromium-browser"], "google chrome": ["google-chrome", "chromium"],
-            "firefox": ["firefox"], "edge": ["microsoft-edge"], "code": ["code"], "vscode": ["code"],
-            "notepad": ["gedit", "gnome-text-editor", "mousepad", "kate"], "wordpad": ["libreoffice", "gedit"],
-            "calculator": ["gnome-calculator", "qalculate", "kcalc"], "calc": ["gnome-calculator"],
-            "terminal": ["gnome-terminal", "konsole", "xterm"], "whatsapp": ["whatsapp"],
-            "telegram": ["telegram"], "spotify": ["spotify"], "discord": ["discord"],
-            "vlc": ["vlc"], "paint": ["pinta", "kolourpaint"], "settings": ["gnome-control-center"],
-            "explorer": ["nautilus"], "files": ["nautilus", "dolphin"],
+            "chrome": ["google-chrome", "chromium", "chromium-browser"],
+            "google chrome": ["google-chrome", "chromium"],
+            "firefox": ["firefox"],
+            "edge": ["microsoft-edge"],
+            "code": ["code"],
+            "vscode": ["code"],
+            "notepad": ["gedit", "gnome-text-editor", "mousepad", "kate"],
+            "wordpad": ["libreoffice", "gedit"],
+            "calculator": ["gnome-calculator", "qalculate", "kcalc"],
+            "calc": ["gnome-calculator"],
+            "terminal": ["gnome-terminal", "konsole", "xterm"],
+            "whatsapp": ["whatsapp"],
+            "telegram": ["telegram"],
+            "spotify": ["spotify"],
+            "discord": ["discord"],
+            "vlc": ["vlc"],
+            "paint": ["pinta", "kolourpaint"],
+            "settings": ["gnome-control-center"],
+            "explorer": ["nautilus"],
+            "files": ["nautilus", "dolphin"],
         }
         for cand in linux_open.get(name, [name]):
             exe = shutil.which(cand)
@@ -294,11 +504,32 @@ def _xplat_open_app(app: str) -> dict[str, Any]:
                 if name in {"explorer", "files"}:
                     args.append(os.path.expanduser("~"))
                 proc = subprocess.Popen(args, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-                return {"ok": True, "supported": True, "action": "open_app", "app": name, "platform": plat, "started": True, "pid": int(proc.pid)}
-        return {"ok": False, "supported": False, "action": "open_app", "app": name, "platform": plat,
-                "error": f"Linux par '{name}' ka program nahi mila (install karo ya sahi naam batao)"}
-    except Exception as e:  # noqa: BLE001
-        return {"ok": False, "supported": True, "action": "open_app", "app": name, "platform": plat, "error": str(e)[:300]}
+                return {
+                    "ok": True,
+                    "supported": True,
+                    "action": "open_app",
+                    "app": name,
+                    "platform": plat,
+                    "started": True,
+                    "pid": int(proc.pid),
+                }
+        return {
+            "ok": False,
+            "supported": False,
+            "action": "open_app",
+            "app": name,
+            "platform": plat,
+            "error": f"Linux par '{name}' ka program nahi mila (install karo ya sahi naam batao)",
+        }
+    except Exception as e:
+        return {
+            "ok": False,
+            "supported": True,
+            "action": "open_app",
+            "app": name,
+            "platform": plat,
+            "error": str(e)[:300],
+        }
 
 
 def _xplat_type_text(text: str) -> dict[str, Any]:
@@ -313,21 +544,70 @@ def _xplat_type_text(text: str) -> dict[str, Any]:
                 lines.append(f'"{esc}"')
             expr = " & return & ".join(lines) if lines else '""'
             script = f'tell application "System Events" to keystroke ({expr})'
-            r = subprocess.run(["osascript", "-e", script], capture_output=True, text=True, timeout=20)
+            r = subprocess.run(
+                ["osascript", "-e", script], capture_output=True, text=True, timeout=20, check=False
+            )
             if r.returncode == 0:
-                return {"ok": True, "supported": True, "action": "type_text", "platform": plat, "chars": len(data)}
-            return {"ok": False, "supported": True, "action": "type_text", "platform": plat, "error": (r.stderr or "osascript fail")[:300]}
+                return {
+                    "ok": True,
+                    "supported": True,
+                    "action": "type_text",
+                    "platform": plat,
+                    "chars": len(data),
+                }
+            return {
+                "ok": False,
+                "supported": True,
+                "action": "type_text",
+                "platform": plat,
+                "error": (r.stderr or "osascript fail")[:300],
+            }
         if plat != "Windows":
             if shutil.which("xdotool"):
-                r = subprocess.run(["xdotool", "type", "--clearmodifiers", "--delay", "12", "--", data], capture_output=True, text=True, timeout=30)
+                r = subprocess.run(
+                    ["xdotool", "type", "--clearmodifiers", "--delay", "12", "--", data],
+                    capture_output=True,
+                    text=True,
+                    timeout=30,
+                    check=False,
+                )
                 if r.returncode == 0:
-                    return {"ok": True, "supported": True, "action": "type_text", "platform": plat, "chars": len(data)}
-                return {"ok": False, "supported": True, "action": "type_text", "platform": plat, "error": (r.stderr or "xdotool fail")[:300]}
-            return {"ok": False, "supported": False, "action": "type_text", "platform": plat,
-                    "error": "Linux par xdotool installed nahi hai (type_text ke liye chahiye)"}
-    except Exception as e:  # noqa: BLE001
-        return {"ok": False, "supported": True, "action": "type_text", "platform": plat, "error": str(e)[:300]}
-    return {"ok": False, "supported": False, "action": "type_text", "platform": plat, "error": "unsupported platform"}
+                    return {
+                        "ok": True,
+                        "supported": True,
+                        "action": "type_text",
+                        "platform": plat,
+                        "chars": len(data),
+                    }
+                return {
+                    "ok": False,
+                    "supported": True,
+                    "action": "type_text",
+                    "platform": plat,
+                    "error": (r.stderr or "xdotool fail")[:300],
+                }
+            return {
+                "ok": False,
+                "supported": False,
+                "action": "type_text",
+                "platform": plat,
+                "error": "Linux par xdotool installed nahi hai (type_text ke liye chahiye)",
+            }
+    except Exception as e:
+        return {
+            "ok": False,
+            "supported": True,
+            "action": "type_text",
+            "platform": plat,
+            "error": str(e)[:300],
+        }
+    return {
+        "ok": False,
+        "supported": False,
+        "action": "type_text",
+        "platform": plat,
+        "error": "unsupported platform",
+    }
 
 
 def _read_screen() -> dict[str, Any]:
@@ -344,13 +624,21 @@ def _read_screen() -> dict[str, Any]:
         if plat == "Windows":
             shot_ok = bool(_screenshot_windows(out_path).get("ok"))
         elif plat == "Darwin":
-            r = subprocess.run(["screencapture", out_path], capture_output=True, text=True, timeout=20)
-            shot_ok = r.returncode == 0 and os.path.exists(out_path)
+            cp = subprocess.run(
+                ["screencapture", out_path], capture_output=True, text=True, timeout=20, check=False
+            )
+            shot_ok = cp.returncode == 0 and os.path.exists(out_path)
         else:
-            for cmd in (["scrot", out_path], ["import", "-window", "root", out_path], ["gnome-screenshot", "-f", out_path]):
+            for cmd in (
+                ["scrot", out_path],
+                ["import", "-window", "root", out_path],
+                ["gnome-screenshot", "-f", out_path],
+            ):
                 if shutil.which(cmd[0]):
-                    r = subprocess.run(cmd, capture_output=True, text=True, timeout=20)
-                    if r.returncode == 0 and os.path.exists(out_path):
+                    cp = subprocess.run(
+                        cmd, capture_output=True, text=True, timeout=20, check=False
+                    )
+                    if cp.returncode == 0 and os.path.exists(out_path):
                         shot_ok = True
                         break
     except Exception:
@@ -360,34 +648,66 @@ def _read_screen() -> dict[str, Any]:
         tess = shutil.which("tesseract")
         if tess:
             try:
-                r = subprocess.run([tess, out_path, "stdout"], capture_output=True, text=True, timeout=30)
-                ocr_text = (r.stdout or "")[:3500].strip()
+                cp = subprocess.run(
+                    [tess, out_path, "stdout"],
+                    capture_output=True,
+                    text=True,
+                    timeout=30,
+                    check=False,
+                )
+                ocr_text = (cp.stdout or "")[:3500].strip()
             except Exception:
                 ocr_text = ""
     windows: list[str] = []
     try:
         if plat == "Windows":
-            r = _run_powershell("Get-Process | Where-Object {$_.MainWindowTitle} | Select-Object -First 20 -ExpandProperty MainWindowTitle")
+            r = _run_powershell(
+                "Get-Process | Where-Object {$_.MainWindowTitle} | Select-Object -First 20 -ExpandProperty MainWindowTitle"
+            )
             windows = [ln.strip() for ln in (r.get("stdout") or "").splitlines() if ln.strip()][:20]
         elif plat == "Darwin":
-            r = subprocess.run(["osascript", "-e", 'tell application "System Events" to get name of first process whose frontmost is true'], capture_output=True, text=True, timeout=10)
-            if (r.stdout or "").strip():
-                windows = [r.stdout.strip()]
+            cp = subprocess.run(
+                [
+                    "osascript",
+                    "-e",
+                    'tell application "System Events" to get name of first process whose frontmost is true',
+                ],
+                capture_output=True,
+                text=True,
+                timeout=10,
+                check=False,
+            )
+            if (cp.stdout or "").strip():
+                windows = [cp.stdout.strip()]
         else:
             if shutil.which("wmctrl"):
-                r = subprocess.run(["wmctrl", "-l"], capture_output=True, text=True, timeout=10)
-                for ln in (r.stdout or "").splitlines():
+                cp = subprocess.run(
+                    ["wmctrl", "-l"], capture_output=True, text=True, timeout=10, check=False
+                )
+                for ln in (cp.stdout or "").splitlines():
                     parts = ln.split(None, 3)
                     if len(parts) == 4 and parts[3].strip():
                         windows.append(parts[3].strip())
     except Exception:
         windows = windows or []
     if not shot_ok and not windows:
-        return {"ok": False, "supported": False, "action": "read_screen", "platform": plat,
-                "error": "Screen padh nahi paya — is machine par screenshot/window tool nahi mila (headless ho sakta hai). Windows laptop par PowerShell bridge se asal screen padhega; Linux par scrot/ImageMagick/wmctrl install karo."}
-    return {"ok": True, "supported": True, "action": "read_screen", "platform": plat,
-            "screenshot_path": out_path if shot_ok else "", "screen_text": ocr_text, "windows": windows[:20],
-            "note": "OCR text approval ke baad mili hai. OCR tool na ho to windows list hi summary hai."}
+        return {
+            "ok": False,
+            "supported": False,
+            "action": "read_screen",
+            "platform": plat,
+            "error": "Screen padh nahi paya — is machine par screenshot/window tool nahi mila (headless ho sakta hai). Windows laptop par PowerShell bridge se asal screen padhega; Linux par scrot/ImageMagick/wmctrl install karo.",
+        }
+    return {
+        "ok": True,
+        "supported": True,
+        "action": "read_screen",
+        "platform": plat,
+        "screenshot_path": out_path if shot_ok else "",
+        "screen_text": ocr_text,
+        "windows": windows[:20],
+        "note": "OCR text approval ke baad mili hai. OCR tool na ho to windows list hi summary hai.",
+    }
 
 
 def perform_action(action: str, args: dict[str, Any] | None = None) -> dict[str, Any]:
@@ -408,7 +728,9 @@ def perform_action(action: str, args: dict[str, Any] | None = None) -> dict[str,
         if action == "open_app":
             return _xplat_open_app(str(args["app"]))
         if action == "screenshot":
-            _out = str(args.get("path") or "").strip() or os.path.join(tempfile.gettempdir(), "victus_screenshot.png")
+            _out = str(args.get("path") or "").strip() or os.path.join(
+                tempfile.gettempdir(), "victus_screenshot.png"
+            )
             return _xplat_screenshot(_out)
         if action == "type_text":
             return _xplat_type_text(str(args.get("text") or ""))
@@ -416,16 +738,22 @@ def perform_action(action: str, args: dict[str, Any] | None = None) -> dict[str,
 
     if action == "list_windows":
         script = "Get-Process | Where-Object {$_.MainWindowTitle} | Select-Object -First 40 Id,ProcessName,MainWindowTitle | ConvertTo-Json -Compress"
-        r = _run_powershell(script); r.update({"action": action, "supported": True, "platform": "Windows"}); return r
+        r = _run_powershell(script)
+        r.update({"action": action, "supported": True, "platform": "Windows"})
+        return r
 
     if action == "lock_pc":
         r = _run_powershell("rundll32.exe user32.dll,LockWorkStation; 'locked'")
-        r.update({"action": action, "supported": True, "platform": "Windows"}); return r
+        r.update({"action": action, "supported": True, "platform": "Windows"})
+        return r
 
     if action == "set_brightness":
         level = int(args.get("level", 50))
-        r = _run_powershell(f"(Get-WmiObject -Namespace root/WMI -Class WmiMonitorBrightnessMethods).WmiSetBrightness(1, {level}); 'ok'")
-        r.update({"action": action, "supported": True, "platform": "Windows", "level": level}); return r
+        r = _run_powershell(
+            f"(Get-WmiObject -Namespace root/WMI -Class WmiMonitorBrightnessMethods).WmiSetBrightness(1, {level}); 'ok'"
+        )
+        r.update({"action": action, "supported": True, "platform": "Windows", "level": level})
+        return r
 
     if action == "active_window":
         script = r"""
@@ -440,7 +768,9 @@ public class U {
 "@
 $h = [U]::GetForegroundWindow(); $sb = New-Object System.Text.StringBuilder 1024; [U]::GetWindowText($h,$sb,$sb.Capacity) | Out-Null; $sb.ToString()
 """
-        r = _run_powershell(script); r.update({"action": action, "supported": True, "platform": "Windows"}); return r
+        r = _run_powershell(script)
+        r.update({"action": action, "supported": True, "platform": "Windows"})
+        return r
 
     if action == "screen_info":
         script = r"""
@@ -448,7 +778,9 @@ Add-Type -AssemblyName System.Windows.Forms
 $s = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
 @{width=$s.Width;height=$s.Height;x=$s.X;y=$s.Y} | ConvertTo-Json -Compress
 """
-        r = _run_powershell(script); r.update({"action": action, "supported": True, "platform": "Windows"}); return r
+        r = _run_powershell(script)
+        r.update({"action": action, "supported": True, "platform": "Windows"})
+        return r
 
     if action == "screenshot":
         out = str(args.get("path") or "").strip()
@@ -476,12 +808,24 @@ $g.Dispose(); $bmp.Dispose(); '{out}'
             script = f"Start-Process '{target}'; 'ok'"
         else:
             script = f"Start-Process {json.dumps(target)}; 'ok'"
-        r = _run_powershell(script); r.update({"action": action, "app": app, "target": target, "supported": True, "platform": "Windows"}); return r
+        r = _run_powershell(script)
+        r.update(
+            {
+                "action": action,
+                "app": app,
+                "target": target,
+                "supported": True,
+                "platform": "Windows",
+            }
+        )
+        return r
 
     if action == "open_url":
         url = str(args["url"])
         script = f"Start-Process {json.dumps(url)}; 'ok'"
-        r = _run_powershell(script); r.update({"action": action, "url": url, "supported": True, "platform": "Windows"}); return r
+        r = _run_powershell(script)
+        r.update({"action": action, "url": url, "supported": True, "platform": "Windows"})
+        return r
 
     if action == "focus_window":
         title = str(args["title"]).replace("'", "''")
@@ -490,10 +834,15 @@ $g.Dispose(); $bmp.Dispose(); '{out}'
             f"$ok = $wshell.AppActivate('{title}'); "
             "if ($ok) { 'ok' } else { Write-Error 'window not found'; exit 1 }"
         )
-        r = _run_powershell(script); r.update({"action": action, "title": args["title"], "supported": True, "platform": "Windows"}); return r
+        r = _run_powershell(script)
+        r.update(
+            {"action": action, "title": args["title"], "supported": True, "platform": "Windows"}
+        )
+        return r
 
     if action == "type_text":
         text = str(args["text"])
+
         def _sk(s: str) -> str:
             out = []
             for ch in s:
@@ -506,30 +855,62 @@ $g.Dispose(); $bmp.Dispose(); '{out}'
                 else:
                     out.append(ch)
             return "".join(out)
+
         payload = _sk(text)
         focus = ""
         if args.get("title"):
             t = str(args["title"]).replace("'", "''")
             focus = f"$wshell.AppActivate('{t}') | Out-Null; Start-Sleep -Milliseconds 200; "
-        script = ("$wshell = New-Object -ComObject WScript.Shell; " + focus +
-                  f"$wshell.SendKeys('{payload.replace(chr(39), chr(39)+chr(39))}'); 'ok'")
-        r = _run_powershell(script); r.update({"action": action, "supported": True, "platform": "Windows", "chars": len(text)}); return r
+        script = (
+            "$wshell = New-Object -ComObject WScript.Shell; "
+            + focus
+            + f"$wshell.SendKeys('{payload.replace(chr(39), chr(39) + chr(39))}'); 'ok'"
+        )
+        r = _run_powershell(script)
+        r.update({"action": action, "supported": True, "platform": "Windows", "chars": len(text)})
+        return r
 
     if action == "hotkey":
         keys = str(args["keys"])
         sendkeys_map = {
-            "ctrl+c": "^c", "ctrl+v": "^v", "ctrl+x": "^x", "ctrl+a": "^a", "ctrl+s": "^s",
-            "ctrl+z": "^z", "ctrl+shift+z": "^+z", "alt+tab": "%{TAB}", "alt+f4": "%{F4}",
-            "enter": "{ENTER}", "esc": "{ESC}", "tab": "{TAB}", "shift+tab": "+{TAB}",
-            "win+d": "^{ESC}d", "win+e": "^{ESC}e",
-            "ctrl+t": "^t", "ctrl+w": "^w", "ctrl+l": "^l", "ctrl+f": "^f", "ctrl+r": "^r",
-            "f5": "{F5}", "ctrl+shift+i": "^+{I}",
+            "ctrl+c": "^c",
+            "ctrl+v": "^v",
+            "ctrl+x": "^x",
+            "ctrl+a": "^a",
+            "ctrl+s": "^s",
+            "ctrl+z": "^z",
+            "ctrl+shift+z": "^+z",
+            "alt+tab": "%{TAB}",
+            "alt+f4": "%{F4}",
+            "enter": "{ENTER}",
+            "esc": "{ESC}",
+            "tab": "{TAB}",
+            "shift+tab": "+{TAB}",
+            "win+d": "^{ESC}d",
+            "win+e": "^{ESC}e",
+            "ctrl+t": "^t",
+            "ctrl+w": "^w",
+            "ctrl+l": "^l",
+            "ctrl+f": "^f",
+            "ctrl+r": "^r",
+            "f5": "{F5}",
+            "ctrl+shift+i": "^+{I}",
         }
         sk = sendkeys_map.get(keys)
         if not sk:
-            return {"ok": False, "supported": True, "platform": "Windows", "action": action, "error": f"hotkey not mapped: {keys}"}
-        script = "$wshell = New-Object -ComObject WScript.Shell; " + f"$wshell.SendKeys('{sk}'); 'ok'"
-        r = _run_powershell(script); r.update({"action": action, "keys": keys, "supported": True, "platform": "Windows"}); return r
+            return {
+                "ok": False,
+                "supported": True,
+                "platform": "Windows",
+                "action": action,
+                "error": f"hotkey not mapped: {keys}",
+            }
+        script = (
+            "$wshell = New-Object -ComObject WScript.Shell; " + f"$wshell.SendKeys('{sk}'); 'ok'"
+        )
+        r = _run_powershell(script)
+        r.update({"action": action, "keys": keys, "supported": True, "platform": "Windows"})
+        return r
 
     if action in {"click", "double_click", "right_click", "move_mouse"}:
         x, y = int(args["x"]), int(args["y"])
@@ -551,7 +932,9 @@ Start-Sleep -Milliseconds 100
 {click_flag}
 'ok'
 """
-        r = _run_powershell(script); r.update({"action": action, "x": x, "y": y, "supported": True, "platform": "Windows"}); return r
+        r = _run_powershell(script)
+        r.update({"action": action, "x": x, "y": y, "supported": True, "platform": "Windows"})
+        return r
 
     if action == "scroll":
         amount = int(args["amount"])
@@ -563,6 +946,8 @@ public class M {{ [DllImport("user32.dll")] public static extern void mouse_even
 "@
 [M]::mouse_event(0x0800,0,0,{amount},0); 'ok'
 """
-        r = _run_powershell(script); r.update({"action": action, "amount": amount, "supported": True, "platform": "Windows"}); return r
+        r = _run_powershell(script)
+        r.update({"action": action, "amount": amount, "supported": True, "platform": "Windows"})
+        return r
 
     return {"ok": False, "error": f"unhandled action: {action}"}

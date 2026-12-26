@@ -14,8 +14,8 @@ from victus.voice import (
     route_dictation,
 )
 
-
 # -- cleanup ---------------------------------------------------------------
+
 
 def test_clean_removes_filler_and_fixes_vocabulary() -> None:
     out = clean_transcript(
@@ -46,17 +46,22 @@ def test_preserve_exact_keeps_wording() -> None:
 
 
 def test_self_corrections() -> None:
-    assert clean_transcript("let's meet tuesday at three no wait thursday")["text"] == \
-        "Let's meet thursday at three."
-    assert clean_transcript(
-        "order ten chairs make that twelve no fifteen chairs for the hall"
-    )["text"] == "Order fifteen chairs for the hall."
-    assert clean_transcript(
-        "the garden looks awful scratch that the garden needs some work"
-    )["text"] == "The garden needs some work."
-    assert clean_transcript(
-        "kal milte hain nahi nahi parso milte hain office mein"
-    )["text"] == "Parso milte hain office mein."
+    assert (
+        clean_transcript("let's meet tuesday at three no wait thursday")["text"]
+        == "Let's meet thursday at three."
+    )
+    assert (
+        clean_transcript("order ten chairs make that twelve no fifteen chairs for the hall")["text"]
+        == "Order fifteen chairs for the hall."
+    )
+    assert (
+        clean_transcript("the garden looks awful scratch that the garden needs some work")["text"]
+        == "The garden needs some work."
+    )
+    assert (
+        clean_transcript("kal milte hain nahi nahi parso milte hain office mein")["text"]
+        == "Parso milte hain office mein."
+    )
     # a leading "no wait" carries meaning and is kept
     assert clean_transcript("no wait for me there i actually like it")["text"].startswith("No wait")
 
@@ -86,6 +91,7 @@ def test_list_formatting_and_question() -> None:
 
 # -- edit mode -------------------------------------------------------------
 
+
 def test_edit_mode_transforms() -> None:
     bullets = edit_transcript(
         "milk, bread and eggs for breakfast tomorrow morning", "turn this into bullets"
@@ -113,6 +119,7 @@ def test_edit_mode_transforms() -> None:
 
 
 # -- routing + macros ------------------------------------------------------
+
 
 def test_voice_routing() -> None:
     r = route_dictation("hello victus and press enter")
@@ -149,6 +156,7 @@ def test_voice_macros() -> None:
 
 # -- agent type wiring -----------------------------------------------------
 
+
 def test_voice_agent_registered_and_routed() -> None:
     agent = get_agent("voice")
     assert "voice.clean" in agent.capabilities
@@ -167,6 +175,7 @@ def test_voice_agent_registered_and_routed() -> None:
 
 # -- service layer -----------------------------------------------------------
 
+
 def test_service_voice_config_history_and_chat(tmp_path) -> None:
     svc = VictusService(str(tmp_path / "t.db"), workspace_root=str(tmp_path))
 
@@ -174,7 +183,10 @@ def test_service_voice_config_history_and_chat(tmp_path) -> None:
     assert bad["ok"] is False
 
     saved = svc.save_voice_config(
-        {"vocabulary": ["Victus", "meeting"], "macros": "open dashboard => https://example.com/dash"}
+        {
+            "vocabulary": ["Victus", "meeting"],
+            "macros": "open dashboard => https://example.com/dash",
+        }
     )
     assert saved["ok"] is True
     assert svc.voice_config()["vocabulary"] == ["Victus", "meeting"]

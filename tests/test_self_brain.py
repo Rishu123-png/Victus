@@ -45,8 +45,12 @@ def test_self_brain_routing_override(tmp_path) -> None:
 def test_auto_retrain_after_10_experiences(tmp_path) -> None:
     svc = VictusService(str(tmp_path / "t.db"), workspace_root=str(tmp_path))
     for i in range(10):
-        svc.brain_record_experience(instruction=f"system status batao {i}", agent="app",
-                                    capabilities=["system.info"], status="completed")
+        svc.brain_record_experience(
+            instruction=f"system status batao {i}",
+            agent="app",
+            capabilities=["system.info"],
+            status="completed",
+        )
     st = svc.self_brain_status()
     assert st["built"] is True and st["source"] == "auto"
 

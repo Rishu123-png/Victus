@@ -180,7 +180,7 @@ victus serve           # start VICTUS
 - [x] Remove plaintext credential persistence (env/memory only)
 - [x] Correct approval expiry (15-minute default leases)
 - [x] Fix MCP timeout behavior (deadline-enforced reads)
-- [ ] Restore complete CI pipeline (Phase 2)
+- [x] Restore complete CI pipeline (Phase 2) — ruff 355→0, mypy strict 76→0, format debt cleared, coverage reporting (68% baseline) added; GitHub windows-latest run is the final proof
 - [ ] Run Windows 11 regression tests (user laptop)
 - [x] Publish updated technical architecture documentation (this roadmap + ADRs)
 

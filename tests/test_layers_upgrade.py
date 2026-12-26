@@ -20,7 +20,10 @@ def test_fuzzy_routing_fallback() -> None:
 
 
 def test_voice_hinglish_fillers() -> None:
-    assert clean_transcript("matlab yeh kaam kal ho jayega, samajh gaye")["text"] == "Yeh kaam kal ho jayega."
+    assert (
+        clean_transcript("matlab yeh kaam kal ho jayega, samajh gaye")["text"]
+        == "Yeh kaam kal ho jayega."
+    )
     out = clean_transcript("yeh kaam, matlab, kal ho jayega")["text"]
     assert "matlab" not in out.lower()
     assert clean_transcript("arey yeh file kholo")["text"] == "Yeh file kholo."
@@ -34,7 +37,8 @@ def test_media_render_real_file_and_draft(tmp_path) -> None:
     assert r["ok"] is True and r["format"] == "svg" and r["path"].startswith("exports/")
     svg_path = os.path.join(root, r["path"])
     assert os.path.exists(svg_path)
-    svg = open(svg_path, encoding="utf-8").read()
+    with open(svg_path, encoding="utf-8") as f:
+        svg = f.read()
     assert "AI Tools Guide" in svg and "<svg" in svg
 
     d = save_social_draft(root, {"platform": "instagram", "text": "New video out now!"})
@@ -49,19 +53,29 @@ def test_layers_status_and_media_note(tmp_path) -> None:
     for key in ("core", "brain_llm", "self_brain", "world_brain", "learning", "voice", "media"):
         assert key in layers
     assert "66 topics" in layers["world_brain"]
-    media = [a for a in st["agents"] if a["name"] == "media"][0]
+    media = next(a for a in st["agents"] if a["name"] == "media")
     assert any("SVG" in n for n in media["notes"])
 
 
 def test_brain_dev_reliability_and_stable() -> None:
     store = brain_dev.empty_store()
     for _ in range(3):
-        brain_dev.record_experience(store, instruction="system status batao", agent="app",
-                                    capabilities=["system.info"], status="completed")
+        brain_dev.record_experience(
+            store,
+            instruction="system status batao",
+            agent="app",
+            capabilities=["system.info"],
+            status="completed",
+        )
     for _ in range(2):
-        brain_dev.record_experience(store, instruction="lock karo", agent="app",
-                                    capabilities=["app.action"], status="failed",
-                                    failures=["nahi chal raha"])
+        brain_dev.record_experience(
+            store,
+            instruction="lock karo",
+            agent="app",
+            capabilities=["app.action"],
+            status="failed",
+            failures=["nahi chal raha"],
+        )
     ctx = brain_dev.planner_context(store, "system status")
     assert "Pakka chalne" in ctx and "fail hue" in ctx
     drafts = [d for d in brain_dev.mine_patterns(store) if d["kind"] == "stable_capability"]

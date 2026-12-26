@@ -32,15 +32,53 @@ import math
 import re
 import uuid
 from collections import Counter, defaultdict
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
 STOPWORDS = {
-    "ka", "ki", "ke", "ko", "mein", "me", "hai", "hain", "karo", "kar", "karke",
-    "do", "batao", "dikhao", "lagao", "kya", "aur", "yeh", "woh", "is", "iss",
-    "us", "the", "a", "an", "to", "of", "in", "on", "se", "ne", "par", "pe",
-    "please", "victus", "boss", "mera", "meri", "mere", "tum", "tumhe", "aap",
+    "ka",
+    "ki",
+    "ke",
+    "ko",
+    "mein",
+    "me",
+    "hai",
+    "hain",
+    "karo",
+    "kar",
+    "karke",
+    "do",
+    "batao",
+    "dikhao",
+    "lagao",
+    "kya",
+    "aur",
+    "yeh",
+    "woh",
+    "is",
+    "iss",
+    "us",
+    "the",
+    "a",
+    "an",
+    "to",
+    "of",
+    "in",
+    "on",
+    "se",
+    "ne",
+    "par",
+    "pe",
+    "please",
+    "victus",
+    "boss",
+    "mera",
+    "meri",
+    "mere",
+    "tum",
+    "tumhe",
+    "aap",
 }
 
 # Seed examples: brain ko pehle din se kaam karne ke liye chhota base data.
@@ -111,10 +149,10 @@ class NaiveBayes:
         self.vocab: list[str] = []
         self.total_docs = 0
 
-    def fit(self, pairs: list[tuple[str, str]]) -> "NaiveBayes":
+    def fit(self, pairs: list[tuple[str, str]]) -> NaiveBayes:
         vocab: set[str] = set()
-        counts: dict[str, Counter] = defaultdict(Counter)
-        docs: Counter = Counter()
+        counts: dict[str, Counter[str]] = defaultdict(Counter)
+        docs: Counter[str] = Counter()
         for text, label in pairs:
             toks = tokenize(text)
             vocab.update(toks)
@@ -133,7 +171,9 @@ class NaiveBayes:
         v = max(1, len(self.vocab))
         scores: dict[str, float] = {}
         for c in self.classes:
-            score = math.log((self.doc_counts.get(c, 0) + 1) / (self.total_docs + len(self.classes)))
+            score = math.log(
+                (self.doc_counts.get(c, 0) + 1) / (self.total_docs + len(self.classes))
+            )
             denom = self.token_totals.get(c, 0) + self.alpha * v
             tc = self.token_counts.get(c, {})
             for t in toks:
@@ -174,12 +214,14 @@ class NaiveBayes:
         }
 
     @classmethod
-    def from_dict(cls, data: dict[str, Any]) -> "NaiveBayes":
+    def from_dict(cls, data: dict[str, Any]) -> NaiveBayes:
         nb = cls(alpha=float(data.get("alpha", 1.0)))
         nb.classes = list(data.get("classes") or [])
         nb.doc_counts = {str(k): int(v) for k, v in (data.get("doc_counts") or {}).items()}
-        nb.token_counts = {str(k): {str(t): int(c) for t, c in (v or {}).items()}
-                           for k, v in (data.get("token_counts") or {}).items()}
+        nb.token_counts = {
+            str(k): {str(t): int(c) for t, c in (v or {}).items()}
+            for k, v in (data.get("token_counts") or {}).items()
+        }
         nb.token_totals = {str(k): int(v) for k, v in (data.get("token_totals") or {}).items()}
         nb.vocab = list(data.get("vocab") or [])
         nb.total_docs = int(data.get("total_docs") or 0)
@@ -187,14 +229,19 @@ class NaiveBayes:
 
 
 def _now() -> str:
-    return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    return datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
 def seed_samples() -> list[dict[str, Any]]:
-    return [{"instruction": t, "agent": a, "capability": c, "source": "seed"} for t, a, c in SEED_EXAMPLES]
+    return [
+        {"instruction": t, "agent": a, "capability": c, "source": "seed"}
+        for t, a, c in SEED_EXAMPLES
+    ]
 
 
-def _accuracy(model: NaiveBayes, pairs: list[tuple[str, str]], key_index: int, samples: list[dict[str, Any]]) -> int:
+def _accuracy(
+    model: NaiveBayes, pairs: list[tuple[str, str]], key_index: int, samples: list[dict[str, Any]]
+) -> int:
     if not samples:
         return 0
     correct = 0
@@ -202,11 +249,16 @@ def _accuracy(model: NaiveBayes, pairs: list[tuple[str, str]], key_index: int, s
         label, _ = model.predict(s["instruction"])
         if label == s["agent" if key_index == 0 else "capability"]:
             correct += 1
-    return int(round(100 * correct / len(samples)))
+    return round(100 * correct / len(samples))
 
 
-def make_artifact(samples: list[dict[str, Any]], *, source: str, trained_on_experiences: int,
-                  prev: dict[str, Any] | None) -> dict[str, Any]:
+def make_artifact(
+    samples: list[dict[str, Any]],
+    *,
+    source: str,
+    trained_on_experiences: int,
+    prev: dict[str, Any] | None,
+) -> dict[str, Any]:
     """Dataset se brain banao: holdout par khud ko test karo, phir full data par final train."""
     samples = [s for s in samples if s.get("instruction") and s.get("agent")]
     train = [s for i, s in enumerate(samples) if i % 5 != 4]
@@ -217,11 +269,15 @@ def make_artifact(samples: list[dict[str, Any]], *, source: str, trained_on_expe
     else:
         note = "Accuracy holdout test par hai (har 5th sample test me rakha, brain ne use nahi seekha tha) — asli samajhdari ka measure."
     eval_agent = NaiveBayes().fit([(s["instruction"], s["agent"]) for s in train])
-    eval_cap = NaiveBayes().fit([(s["instruction"], s["capability"]) for s in train if s.get("capability")])
+    eval_cap = NaiveBayes().fit(
+        [(s["instruction"], s["capability"]) for s in train if s.get("capability")]
+    )
     agent_acc = _accuracy(eval_agent, [], 0, test)
     cap_acc = _accuracy(eval_cap, [], 1, [s for s in test if s.get("capability")])
     agent_model = NaiveBayes().fit([(s["instruction"], s["agent"]) for s in samples])
-    cap_model = NaiveBayes().fit([(s["instruction"], s["capability"]) for s in samples if s.get("capability")])
+    cap_model = NaiveBayes().fit(
+        [(s["instruction"], s["capability"]) for s in samples if s.get("capability")]
+    )
     prev_version = int((prev or {}).get("version") or 0)
     history = list((prev or {}).get("history") or [])
     entry = {
@@ -262,9 +318,14 @@ def suggest(artifact: dict[str, Any] | None, instruction: str) -> dict[str, Any]
         cap, cap_conf = cap_model.predict(instruction) if cap_model.classes else ("", 0.0)
         if not agent:
             return None
-        return {"agent": agent, "agent_conf": agent_conf, "capability": cap, "capability_conf": cap_conf,
-                "top_agents": [[c, cf] for c, cf in agent_model.predict_top(instruction, 3)],
-                "version": int(artifact.get("version") or 0)}
+        return {
+            "agent": agent,
+            "agent_conf": agent_conf,
+            "capability": cap,
+            "capability_conf": cap_conf,
+            "top_agents": [[c, cf] for c, cf in agent_model.predict_top(instruction, 3)],
+            "version": int(artifact.get("version") or 0),
+        }
     except Exception:
         return None
 

@@ -18,9 +18,10 @@ from __future__ import annotations
 
 import json
 import re
+from collections.abc import Iterable, Mapping, Sequence
 from difflib import SequenceMatcher
 from pathlib import Path
-from typing import Any, Iterable, Mapping, Sequence
+from typing import Any
 
 from .executor import now
 
@@ -31,7 +32,16 @@ EMPTY_SENTINEL = "EMPTY"
 # ---------------------------------------------------------------------------
 
 _FILLER_WORDS = {
-    "um", "umm", "uh", "uhh", "ugh", "er", "erm", "ahh", "hmm", "mm",
+    "um",
+    "umm",
+    "uh",
+    "uhh",
+    "ugh",
+    "er",
+    "erm",
+    "ahh",
+    "hmm",
+    "mm",
 }
 _DISCOURSE_PHRASES = (
     "you know what i mean",
@@ -43,25 +53,79 @@ _DISCOURSE_PHRASES = (
 )
 # sentence-initial discourse that carries no meaning on its own
 _LEADING_FILLER = (
-    "okay so", "ok so", "alright so", "hey so", "yeah so", "well so",
-    "so basically", "so basically,", "basically", "actually", "literally",
-    "well", "so", "okay", "alright",
+    "okay so",
+    "ok so",
+    "alright so",
+    "hey so",
+    "yeah so",
+    "well so",
+    "so basically",
+    "so basically,",
+    "basically",
+    "actually",
+    "literally",
+    "well",
+    "so",
+    "okay",
+    "alright",
 )
 _NUMBER_WORDS = {
-    "zero": 0, "one": 1, "two": 2, "three": 3, "four": 4, "five": 5,
-    "six": 6, "seven": 7, "eight": 8, "nine": 9, "ten": 10,
-    "eleven": 11, "twelve": 12, "thirteen": 13, "fourteen": 14,
-    "fifteen": 15, "sixteen": 16, "seventeen": 17, "eighteen": 18,
-    "nineteen": 19, "twenty": 20, "thirty": 30, "forty": 40,
-    "fifty": 50, "sixty": 60, "seventy": 70, "eighty": 80, "ninety": 90,
+    "zero": 0,
+    "one": 1,
+    "two": 2,
+    "three": 3,
+    "four": 4,
+    "five": 5,
+    "six": 6,
+    "seven": 7,
+    "eight": 8,
+    "nine": 9,
+    "ten": 10,
+    "eleven": 11,
+    "twelve": 12,
+    "thirteen": 13,
+    "fourteen": 14,
+    "fifteen": 15,
+    "sixteen": 16,
+    "seventeen": 17,
+    "eighteen": 18,
+    "nineteen": 19,
+    "twenty": 20,
+    "thirty": 30,
+    "forty": 40,
+    "fifty": 50,
+    "sixty": 60,
+    "seventy": 70,
+    "eighty": 80,
+    "ninety": 90,
     "hundred": 100,
 }
 # built-in app names a spoken route may target (mirrors app_control allowlist)
 KNOWN_ROUTE_APPS = {
-    "chrome", "whatsapp", "firefox", "brave", "telegram", "discord",
-    "slack", "edge", "vscode", "vs code", "code", "cursor", "terminal",
-    "powershell", "cmd", "command prompt", "notepad", "gmail", "outlook",
-    "youtube", "github", "google", "explorer", "calculator",
+    "chrome",
+    "whatsapp",
+    "firefox",
+    "brave",
+    "telegram",
+    "discord",
+    "slack",
+    "edge",
+    "vscode",
+    "vs code",
+    "code",
+    "cursor",
+    "terminal",
+    "powershell",
+    "cmd",
+    "command prompt",
+    "notepad",
+    "gmail",
+    "outlook",
+    "youtube",
+    "github",
+    "google",
+    "explorer",
+    "calculator",
 }
 TERMINAL_APPS = {"terminal", "powershell", "cmd", "command prompt", "shell"}
 
@@ -89,11 +153,16 @@ def _capitalize_sentences(text: str) -> str:
 # ---------------------------------------------------------------------------
 
 _RESET_ALL = (
-    "scratch all that", "scratch everything", "let me start over",
+    "scratch all that",
+    "scratch everything",
+    "let me start over",
     "start all over",
 )
 _RESET_ONE = (
-    "scratch that", "delete that", "strike that", "never mind that",
+    "scratch that",
+    "delete that",
+    "strike that",
+    "never mind that",
     "forget that",
 )
 
@@ -112,12 +181,30 @@ def _longest_common_run(a: list[str], b: list[str]) -> tuple[int, int, int]:
 
 
 _DAYS = {
-    "monday", "tuesday", "wednesday", "thursday", "friday", "saturday",
-    "sunday", "kal", "aaj", "parso",
+    "monday",
+    "tuesday",
+    "wednesday",
+    "thursday",
+    "friday",
+    "saturday",
+    "sunday",
+    "kal",
+    "aaj",
+    "parso",
 }
 _MONTHS = {
-    "january", "february", "march", "april", "may", "june", "july",
-    "august", "september", "october", "november", "december",
+    "january",
+    "february",
+    "march",
+    "april",
+    "may",
+    "june",
+    "july",
+    "august",
+    "september",
+    "october",
+    "november",
+    "december",
 }
 
 
@@ -142,12 +229,12 @@ def _apply_correction(before: str, after: str) -> str:
         return after
     if not a_words:
         return before
-    run_len, b_start, a_start = _longest_common_run(b_words, a_words)
+    run_len, b_start, _a_start = _longest_common_run(b_words, a_words)
     if run_len >= 2:
         # e.g. "kal milte hain nahi nahi parso milte hain office mein":
         # the corrected version shares "milte hain" -> keep the correction,
         # plus any words that only existed after the shared run before it.
-        tail = b_words[b_start + run_len:]
+        tail = b_words[b_start + run_len :]
         tail = [w for w in tail if w.lower() not in {x.lower() for x in a_words}]
         return " ".join(a_words + tail)
     # replace the most recent word of the same kind (day/number/...) as the
@@ -165,7 +252,7 @@ def _apply_correction(before: str, after: str) -> str:
             # no word of that kind before: correction is an addition
             return " ".join(b_words + a_words)
         idx = len(b_words) - 1
-    tail = b_words[idx + 1:]
+    tail = b_words[idx + 1 :]
     rest = a_words[1:]
     if tail and all(w.lower() in {x.lower() for x in rest} for w in tail):
         tail = []
@@ -192,13 +279,13 @@ def _handle_self_corrections(text: str) -> str:
             cut = idx
             cut_len = len(phrase)
     if cut >= 0:
-        text = text[cut + cut_len:].lstrip(" ,.;:")
+        text = text[cut + cut_len :].lstrip(" ,.;:")
         lowered = text.lower()
     # reset-previous-statement phrases drop everything before them
     for phrase in _RESET_ONE:
         m = re.search(r"\b" + re.escape(phrase) + r"\b", lowered)
         if m:
-            text = text[m.end():].lstrip(" ,.;:")
+            text = text[m.end() :].lstrip(" ,.;:")
             lowered = text.lower()
             break
     # correction markers, left to right (sequential application means the
@@ -230,11 +317,7 @@ def _handle_self_corrections(text: str) -> str:
         a_words = after.split()
         b_words = before.split()
         run_len, _bs, _as = _longest_common_run(b_words, a_words)
-        if (
-            a_words and run_len < 2
-            and _word_category(a_words[0]) is None
-            and len(a_words) > 3
-        ):
+        if a_words and run_len < 2 and _word_category(a_words[0]) is None and len(a_words) > 3:
             # looks like an added clause, not a replacement: drop only the marker
             text = before + " " + after
             continue
@@ -245,6 +328,7 @@ def _handle_self_corrections(text: str) -> str:
 # ---------------------------------------------------------------------------
 # vocabulary / context spelling hints
 # ---------------------------------------------------------------------------
+
 
 def _vocabulary_terms(vocabulary: Iterable[str] | None, context: str = "") -> list[str]:
     terms: list[str] = []
@@ -268,7 +352,7 @@ def _apply_vocabulary(text: str, terms: Sequence[str]) -> str:
         return text
     # multi-word terms first (canonical casing/spelling)
     for term in sorted((t for t in terms if " " in t), key=len, reverse=True):
-        text = re.sub(re.escape(term), term, text, flags=re.I)
+        text = re.sub(re.escape(term), term, text, flags=re.IGNORECASE)
     singles = [t for t in terms if " " not in t]
 
     def fix(m: re.Match[str]) -> str:
@@ -278,9 +362,13 @@ def _apply_vocabulary(text: str, terms: Sequence[str]) -> str:
             tlow = term.lower()
             if low == tlow:
                 return term
-            if len(low) >= 4 and len(tlow) >= 4 and abs(len(low) - len(tlow)) <= 2:
-                if SequenceMatcher(None, low, tlow).ratio() >= 0.82:
-                    return term
+            if (
+                len(low) >= 4
+                and len(tlow) >= 4
+                and abs(len(low) - len(tlow)) <= 2
+                and SequenceMatcher(None, low, tlow).ratio() >= 0.82
+            ):
+                return term
         return word
 
     return re.sub(r"[A-Za-z][A-Za-z'\-]*", fix, text)
@@ -290,12 +378,16 @@ def _apply_vocabulary(text: str, terms: Sequence[str]) -> str:
 # filler removal + spoken forms
 # ---------------------------------------------------------------------------
 
+
 def _spoken_forms(text: str) -> str:
     # email: "wren at example dot com" -> wren@example.com
     text = re.sub(
         r"\b(\w+)\s+(?:at|at the rate)\s+(\w+)\s+dot\s+(com|org|net|in|io|co)\b",
-        r"\1@\2.\3", text, flags=re.I,
+        r"\1@\2.\3",
+        text,
+        flags=re.IGNORECASE,
     )
+
     # percent: "twenty five percent" / "25 percent" -> 25%
     def pct(m: re.Match[str]) -> str:
         raw = m.group(1).lower()
@@ -308,14 +400,16 @@ def _spoken_forms(text: str) -> str:
 
     text = re.sub(
         r"\b(\d+(?:\.\d+)?|(?:twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety)(?:\s+\w+)?|ten|twenty|thirty|forty|fifty)\s+percent\b",
-        pct, text, flags=re.I,
+        pct,
+        text,
+        flags=re.IGNORECASE,
     )
     # developer syntax: "user underscore id", "dash dash fix"
-    text = re.sub(r"\b(\w+)\s+underscore\s+(\w+)", r"\1_\2", text, flags=re.I)
-    text = re.sub(r"\bdash dash\s+(\w+)", r"--\1", text, flags=re.I)
+    text = re.sub(r"\b(\w+)\s+underscore\s+(\w+)", r"\1_\2", text, flags=re.IGNORECASE)
+    text = re.sub(r"\bdash dash\s+(\w+)", r"--\1", text, flags=re.IGNORECASE)
     # spoken quotes
-    text = re.sub(r"\bopen quote\b", '"', text, flags=re.I)
-    text = re.sub(r"\bclose quote\b", '"', text, flags=re.I)
+    text = re.sub(r"\bopen quote\b", '"', text, flags=re.IGNORECASE)
+    text = re.sub(r"\bclose quote\b", '"', text, flags=re.IGNORECASE)
     return text
 
 
@@ -331,17 +425,30 @@ def _remove_fillers(text: str) -> str:
         "sort of",
         "i guess",
     ):
-        text = re.sub(r"\b" + re.escape(phrase) + r"\b[,]? ?", "", text, flags=re.I)
+        text = re.sub(r"\b" + re.escape(phrase) + r"\b[,]? ?", "", text, flags=re.IGNORECASE)
     # "i mean" only as a mid-sentence discourse tag, not sentence content
-    text = re.sub(r",?\s+i mean\b[,]? ?", " ", text, flags=re.I)
+    text = re.sub(r",?\s+i mean\b[,]? ?", " ", text, flags=re.IGNORECASE)
     # Hinglish tags: trailing "samajh gaye" aur medial ", matlab," parenthetical
-    text = re.sub(r",?\s*samajh gaye\s*[.?!]?\s*$", "", text, flags=re.I)
-    text = re.sub(r",\s*matlab\s*,\s*", ", ", text, flags=re.I)
+    text = re.sub(r",?\s*samajh gaye\s*[.?!]?\s*$", "", text, flags=re.IGNORECASE)
+    text = re.sub(r",\s*matlab\s*,\s*", ", ", text, flags=re.IGNORECASE)
     text = _norm_ws(text)
 
     strip_set = _FILLER_WORDS | {
-        "so", "well", "okay", "ok", "alright", "hey", "yeah", "basically",
-        "actually", "literally", "right", "matlab", "arey", "arre", "oye",
+        "so",
+        "well",
+        "okay",
+        "ok",
+        "alright",
+        "hey",
+        "yeah",
+        "basically",
+        "actually",
+        "literally",
+        "right",
+        "matlab",
+        "arey",
+        "arre",
+        "oye",
     }
     sentences = _sentence_split(text)
     cleaned_sentences: list[str] = []
@@ -368,7 +475,15 @@ def _remove_fillers(text: str) -> str:
         core = re.sub(r"[^a-z']", "", tok.lower())
         if core in _FILLER_WORDS:
             continue
-        if core == "like" and prev.lower().strip(",") in {"to", "just", "so", "really", "and", "but", "then"}:
+        if core == "like" and prev.lower().strip(",") in {
+            "to",
+            "just",
+            "so",
+            "really",
+            "and",
+            "but",
+            "then",
+        }:
             continue
         kept.append(tok)
         prev = tok
@@ -377,7 +492,7 @@ def _remove_fillers(text: str) -> str:
     prev_text = None
     while prev_text != text:
         prev_text = text
-        text = re.sub(r"\b(\w+)\s+\1\b", r"\1", text, flags=re.I)
+        text = re.sub(r"\b(\w+)\s+\1\b", r"\1", text, flags=re.IGNORECASE)
     return text
 
 
@@ -394,7 +509,7 @@ _LIST_MARKERS = {
 def _format_list(text: str) -> str | None:
     words = text.split()
     lowered = [re.sub(r"[^a-z]", "", w.lower()) for w in words]
-    for first_word, sequence in _LIST_MARKERS.items():
+    for sequence in _LIST_MARKERS.values():
         positions: list[tuple[int, str]] = []
         expected = 0
         for i, w in enumerate(lowered):
@@ -402,13 +517,13 @@ def _format_list(text: str) -> str | None:
                 positions.append((i, w))
                 expected += 1
         if len(positions) >= 3:
-            intro_words = words[:positions[0][0]]
+            intro_words = words[: positions[0][0]]
             intro = " ".join(intro_words).rstrip(" ,:")
             items: list[str] = []
             for idx, (pos, _marker) in enumerate(positions):
                 end = positions[idx + 1][0] if idx + 1 < len(positions) else len(words)
-                item = " ".join(words[pos + 1:end]).strip(" ,;")
-                item = re.sub(r"^(and|also)\s+", "", item, flags=re.I).strip()
+                item = " ".join(words[pos + 1 : end]).strip(" ,;")
+                item = re.sub(r"^(and|also)\s+", "", item, flags=re.IGNORECASE).strip()
                 if item:
                     items.append(item[0].upper() + item[1:] if len(item) > 1 else item.upper())
             if len(items) >= 3:
@@ -423,6 +538,7 @@ def _format_list(text: str) -> str | None:
 # ---------------------------------------------------------------------------
 # main cleanup
 # ---------------------------------------------------------------------------
+
 
 def clean_transcript(
     raw: str,
@@ -449,10 +565,10 @@ def clean_transcript(
         }
 
     # spoken paragraph breaks survive as structure
-    paragraphs = re.split(r"\bnew paragraph\b", raw_text, flags=re.I)
+    paragraphs = re.split(r"\bnew paragraph\b", raw_text, flags=re.IGNORECASE)
     cleaned_paras: list[str] = []
     for para in paragraphs:
-        lines = re.split(r"\bnew line\b", para, flags=re.I)
+        lines = re.split(r"\bnew line\b", para, flags=re.IGNORECASE)
         cleaned_lines = []
         for line in lines:
             cleaned = _clean_one(line, vocabulary=vocabulary, context=context)
@@ -480,7 +596,26 @@ def _clean_one(
     # content word ("yes", "yeah") is real speech and survives below.
     _cores = [re.sub(r"[^a-z']", "", w.lower()) for w in text.split()]
     _cores = [c for c in _cores if c]
-    _fillerish = _FILLER_WORDS | {"so", "well", "okay", "ok", "alright", "yeah", "basically", "actually", "literally", "right", "hey", "matlab", "arey", "arre", "oye", "like", "you", "know"}
+    _fillerish = _FILLER_WORDS | {
+        "so",
+        "well",
+        "okay",
+        "ok",
+        "alright",
+        "yeah",
+        "basically",
+        "actually",
+        "literally",
+        "right",
+        "hey",
+        "matlab",
+        "arey",
+        "arre",
+        "oye",
+        "like",
+        "you",
+        "know",
+    }
     if len(_cores) > 1 and all(c in _fillerish for c in _cores):
         return ""
     text = _spoken_forms(text)
@@ -500,7 +635,9 @@ def _clean_one(
     text = re.sub(r"\bi\b", "I", text)
     text = _capitalize_sentences(text)
     # question shape?
-    if re.match(r"(can|could|would|will|what|when|where|why|how|is|are|do|does|did)\b", text, re.I):
+    if re.match(
+        r"(can|could|would|will|what|when|where|why|how|is|are|do|does|did)\b", text, re.IGNORECASE
+    ):
         if not text.endswith("?"):
             text = text.rstrip(".!") + "?"
         return text
@@ -514,10 +651,19 @@ def _clean_one(
 # ---------------------------------------------------------------------------
 
 _CONTRACTIONS = {
-    "don't": "do not", "can't": "cannot", "won't": "will not",
-    "it's": "it is", "i'm": "I am", "we're": "we are", "you're": "you are",
-    "i'll": "I will", "we'll": "we will", "doesn't": "does not",
-    "didn't": "did not", "isn't": "is not", "aren't": "are not",
+    "don't": "do not",
+    "can't": "cannot",
+    "won't": "will not",
+    "it's": "it is",
+    "i'm": "I am",
+    "we're": "we are",
+    "you're": "you are",
+    "i'll": "I will",
+    "we'll": "we will",
+    "doesn't": "does not",
+    "didn't": "did not",
+    "isn't": "is not",
+    "aren't": "are not",
 }
 
 
@@ -570,13 +716,13 @@ def edit_transcript(
     if any(w in cmd for w in ("formal", "professional")):
         out = cleaned
         for short, long_form in _CONTRACTIONS.items():
-            out = re.sub(r"\b" + re.escape(short) + r"\b", long_form, out, flags=re.I)
+            out = re.sub(r"\b" + re.escape(short) + r"\b", long_form, out, flags=re.IGNORECASE)
         out = re.sub(r"^Yeah\b", "Yes", out)
-        out = re.sub(r"\bthanks\b", "Thank you", out, flags=re.I)
+        out = re.sub(r"\bthanks\b", "Thank you", out, flags=re.IGNORECASE)
         return {"ok": True, "text": out, "empty": not out, "mode": "edit"}
     if any(w in cmd for w in ("friendl", "polite", "nicer")):
         out = cleaned
-        if re.match(r"(send|give|tell|share|forward)\b", out, re.I):
+        if re.match(r"(send|give|tell|share|forward)\b", out, re.IGNORECASE):
             out = "Please " + out[0].lower() + out[1:]
         return {"ok": True, "text": out, "empty": not out, "mode": "edit"}
     if any(w in cmd for w in ("heading", "title")):
@@ -593,19 +739,21 @@ def edit_transcript(
 
 _VERB = r"(?:type|write|paste|put|send|enter|search(?:\s+for)?|google)"
 _LEADING_ROUTE = re.compile(
-    r"^(?:please\s+)?" + _VERB +
-    r"(?:\s+(?:this|that|it|the following))?(?:\s+(?:thing|text|message))?"
+    r"^(?:please\s+)?"
+    + _VERB
+    + r"(?:\s+(?:this|that|it|the following))?(?:\s+(?:thing|text|message))?"
     r"\s+(?:in|into|on|to|inside)\s+(?:the\s+)?([\w .+&'-]{2,40}?)\s*[,:;-]\s*(.+)$",
-    re.I,
+    re.IGNORECASE,
 )
 _TRAILING_ROUTE = re.compile(
-    r"^(.+?)(?:\s*[,.;:]\s*|\s+)(?:and\s+)?(?:then\s+)?" + _VERB +
-    r"(?:\s+(?:this|that|it))?\s+(?:in|into|on|to)\s+(?:the\s+)?([\w .+&'-]{2,40})[.!?]*$",
-    re.I,
+    r"^(.+?)(?:\s*[,.;:]\s*|\s+)(?:and\s+)?(?:then\s+)?"
+    + _VERB
+    + r"(?:\s+(?:this|that|it))?\s+(?:in|into|on|to)\s+(?:the\s+)?([\w .+&'-]{2,40})[.!?]*$",
+    re.IGNORECASE,
 )
 _GOOGLE_ROUTE = re.compile(
     r"^(?:please\s+)?(?:search\s+google\s+for|google\s+search\s+for|google\s+for|google)\s+(.+)$",
-    re.I,
+    re.IGNORECASE,
 )
 
 
@@ -631,9 +779,9 @@ def parse_macros(text: str) -> dict[str, str]:
 
 def split_submit(text: str) -> tuple[str, bool]:
     """Trailing 'press enter' becomes a real submit, text stays clean."""
-    m = re.search(r"(?:^|[\s,.;:])(?:and\s+)?press\s+enter[.!?\s]*$", text or "", re.I)
+    m = re.search(r"(?:^|[\s,.;:])(?:and\s+)?press\s+enter[.!?\s]*$", text or "", re.IGNORECASE)
     if m:
-        return text[:m.start()].rstrip(" ,.;:"), True
+        return text[: m.start()].rstrip(" ,.;:"), True
     return text, False
 
 
@@ -664,23 +812,32 @@ def route_dictation(
     if m and "google" in clean_body.lower():
         query = m.group(1).strip(" .!?")
         if query:
-            return {"ok": True, "kind": "google_search", "query": query,
-                    "text": query, "submit": submit}
+            return {
+                "ok": True,
+                "kind": "google_search",
+                "query": query,
+                "text": query,
+                "submit": submit,
+            }
 
     known = {a.lower() for a in (known_apps or KNOWN_ROUTE_APPS)}
     # payload-first with a known app last: "type meeting at five in whatsapp"
     known_alt = "|".join(re.escape(a) for a in sorted(known, key=len, reverse=True))
     m = re.match(
         r"^(?:please\s+)?" + _VERB + r"\s+(.+?)\s+(?:in|into|on|to)\s+(" + known_alt + r")[.!?]*$",
-        clean_body, re.I,
+        clean_body,
+        re.IGNORECASE,
     )
     if m:
-        payload = m.group(1).strip(" \"' ,;:")
+        payload = m.group(1).strip(" \"',;:")
         target = m.group(2).strip().lower()
         if payload:
             return {
-                "ok": True, "kind": "app_route", "text": payload,
-                "target_app": target, "submit": submit,
+                "ok": True,
+                "kind": "app_route",
+                "text": payload,
+                "target_app": target,
+                "submit": submit,
                 "terminal": target in TERMINAL_APPS,
             }
     for pattern, text_group, app_group in (
@@ -690,7 +847,7 @@ def route_dictation(
         m = pattern.match(clean_body)
         if not m:
             continue
-        payload = m.group(text_group).strip(" \"' ,;:")
+        payload = m.group(text_group).strip(" \"',;:")
         target = m.group(app_group).strip().lower()
         if not payload:
             continue
@@ -701,8 +858,11 @@ def route_dictation(
         leading_ok = pattern is _LEADING_ROUTE
         if target in known or leading_ok:
             return {
-                "ok": True, "kind": "app_route", "text": payload,
-                "target_app": target, "submit": submit,
+                "ok": True,
+                "kind": "app_route",
+                "text": payload,
+                "target_app": target,
+                "submit": submit,
                 "terminal": target in TERMINAL_APPS,
             }
     return {"ok": True, "kind": "dictate", "text": body, "submit": submit}
@@ -785,7 +945,7 @@ class VoiceStore:
 
     def list_history(self, limit: int = 20) -> list[dict[str, Any]]:
         items = self._load_history()
-        return list(reversed(items[-max(1, limit):]))
+        return list(reversed(items[-max(1, limit) :]))
 
     def clear_history(self) -> dict[str, Any]:
         try:

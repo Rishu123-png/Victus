@@ -18,8 +18,8 @@ jobs:
           ruff format --check src tests
       - name: types
         run: mypy
-      - name: tests (offline, deterministic)
-        run: python -m pytest -q
+      - name: tests (offline, deterministic, with coverage)
+        run: python -m pytest -q --cov=victus --cov-report=term-missing
       - name: doctor
         run: python -m victus.cli doctor
       - name: secret scan

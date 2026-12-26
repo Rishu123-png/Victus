@@ -52,7 +52,9 @@ def test_learn_from_web_fake_fetcher_and_dedup(tmp_path) -> None:
     assert knowledge.find_learned(loaded, "quantum socks") is not None
 
     with pytest.raises(knowledge.KnowledgeError):
-        knowledge.learn_from_web("x", fetcher=lambda t: (_ for _ in ()).throw(knowledge.KnowledgeError("down")))
+        knowledge.learn_from_web(
+            "x", fetcher=lambda t: (_ for _ in ()).throw(knowledge.KnowledgeError("down"))
+        )
 
 
 def test_chat_knowledge_answers(tmp_path) -> None:
@@ -79,11 +81,14 @@ def test_chat_learn_from_internet(tmp_path, monkeypatch) -> None:
     svc = VictusService(str(tmp_path / "t.db"), workspace_root=str(tmp_path))
 
     def fake_learn(topic, fetcher=None):
-        return knowledge.entry_from_web(topic, {
-            "title": "Quantum socks",
-            "extract": "Quantum socks are experimental socks. They use quantum fibres. Tests are ongoing.",
-            "url": "https://example.org/qs",
-        })
+        return knowledge.entry_from_web(
+            topic,
+            {
+                "title": "Quantum socks",
+                "extract": "Quantum socks are experimental socks. They use quantum fibres. Tests are ongoing.",
+                "url": "https://example.org/qs",
+            },
+        )
 
     monkeypatch.setattr(knowledge, "learn_from_web", fake_learn)
     r = svc.chat("internet se seekho quantum socks")

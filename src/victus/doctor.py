@@ -57,7 +57,7 @@ def _check_db(path: str) -> Check:
         os.makedirs(parent, exist_ok=True)
         with open_db(path) as c:
             c.execute("SELECT 1")
-    except Exception as exc:  # noqa: BLE001 — a doctor check must never crash the doctor
+    except Exception as exc:
         return Check(
             "database", False, f"{path}: {exc}", "check VICTUS_DB_PATH and directory permissions"
         )
@@ -68,7 +68,7 @@ def _check_wal(path: str) -> Check:
     try:
         with open_db(path) as c:
             mode = c.execute("PRAGMA journal_mode").fetchone()[0]
-    except Exception as exc:  # noqa: BLE001 — a doctor check must never crash the doctor
+    except Exception as exc:
         return Check("wal", False, str(exc), "database unreachable")
     ok = str(mode).lower() == "wal"
     return Check(
@@ -87,7 +87,7 @@ def _check_chain(path: str) -> Check:
         return Check(
             "audit-chain", False, str(exc), "STOP: do not trust local state; restore from backup"
         )
-    except Exception as exc:  # noqa: BLE001 — a doctor check must never crash the doctor
+    except Exception as exc:
         return Check("audit-chain", False, str(exc), "database unreachable")
     return Check("audit-chain", True, "hash chain verifies")
 
@@ -95,7 +95,7 @@ def _check_chain(path: str) -> Check:
 def _check_disk(path: str) -> Check:
     try:
         usage = shutil.disk_usage(os.path.dirname(os.path.abspath(path)) or ".")
-    except Exception as exc:  # noqa: BLE001 — a doctor check must never crash the doctor
+    except Exception as exc:
         return Check("disk", False, str(exc))
     free_gb = usage.free / 1e9
     ok = free_gb > 5.0

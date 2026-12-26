@@ -31,7 +31,9 @@ def test_weather_fetch_fake_opener() -> None:
     assert w["temp_c"] == 29 and w["feels_like_c"] == 32 and w["condition"] == "Sunny"
     assert "29°C" in weather.summarize_weather(w)
     with pytest.raises(weather.WeatherError):
-        weather.fetch_weather("Delhi", opener=lambda u: (_ for _ in ()).throw(ConnectionError("down")))
+        weather.fetch_weather(
+            "Delhi", opener=lambda u: (_ for _ in ()).throw(ConnectionError("down"))
+        )
 
 
 def test_weather_intent_cities() -> None:

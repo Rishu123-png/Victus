@@ -32,12 +32,23 @@ def list_files(root: str, subpath: str = ".", limit: int = 200) -> dict[str, Any
         raise FileNotFoundError(str(target))
     if target.is_file():
         return {"path": str(target), "type": "file"}
-    items = []
+    items: list[dict[str, Any]] = []
     for p in sorted(target.rglob("*")):
         if len(items) >= limit:
             break
         # skip common junk
-        if any(part in {".git", "__pycache__", ".pytest_cache", ".mypy_cache", ".ruff_cache", "node_modules"} for part in p.parts):
+        if any(
+            part
+            in {
+                ".git",
+                "__pycache__",
+                ".pytest_cache",
+                ".mypy_cache",
+                ".ruff_cache",
+                "node_modules",
+            }
+            for part in p.parts
+        ):
             continue
         rel = p.relative_to(base).as_posix()
         items.append({"path": rel, "type": "dir" if p.is_dir() else "file"})
@@ -54,13 +65,18 @@ def read_file(root: str, path: str, max_bytes: int = 200_000) -> dict[str, Any]:
     if truncated:
         data = data[:max_bytes]
     text = data.decode("utf-8", errors="replace")
-    return {"path": target.relative_to(base).as_posix(), "content": text, "truncated": truncated, "bytes": len(data)}
+    return {
+        "path": target.relative_to(base).as_posix(),
+        "content": text,
+        "truncated": truncated,
+        "bytes": len(data),
+    }
 
 
 def search_text(root: str, query: str, subpath: str = ".", limit: int = 50) -> dict[str, Any]:
     base = resolve_workspace_root(root)
     target = _resolve_path(base, subpath)
-    results = []
+    results: list[dict[str, Any]] = []
     if not query:
         return {"query": query, "results": []}
     for p in sorted(target.rglob("*")):
@@ -68,7 +84,18 @@ def search_text(root: str, query: str, subpath: str = ".", limit: int = 50) -> d
             break
         if not p.is_file():
             continue
-        if any(part in {".git", "__pycache__", ".pytest_cache", ".mypy_cache", ".ruff_cache", "node_modules"} for part in p.parts):
+        if any(
+            part
+            in {
+                ".git",
+                "__pycache__",
+                ".pytest_cache",
+                ".mypy_cache",
+                ".ruff_cache",
+                "node_modules",
+            }
+            for part in p.parts
+        ):
             continue
         try:
             text = p.read_text(encoding="utf-8", errors="ignore")
@@ -76,7 +103,9 @@ def search_text(root: str, query: str, subpath: str = ".", limit: int = 50) -> d
             continue
         for i, line in enumerate(text.splitlines(), 1):
             if query.lower() in line.lower():
-                results.append({"path": p.relative_to(base).as_posix(), "line": i, "text": line[:400]})
+                results.append(
+                    {"path": p.relative_to(base).as_posix(), "line": i, "text": line[:400]}
+                )
                 if len(results) >= limit:
                     break
     return {"query": query, "count": len(results), "results": results}
@@ -89,7 +118,11 @@ def write_file(root: str, path: str, content: str, *, overwrite: bool = True) ->
         raise FileExistsError(path)
     target.parent.mkdir(parents=True, exist_ok=True)
     target.write_text(content, encoding="utf-8")
-    return {"path": target.relative_to(base).as_posix(), "bytes": len(content.encode("utf-8")), "written": True}
+    return {
+        "path": target.relative_to(base).as_posix(),
+        "bytes": len(content.encode("utf-8")),
+        "written": True,
+    }
 
 
 def apply_patch(root: str, path: str, old: str, new: str) -> dict[str, Any]:

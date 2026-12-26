@@ -5,13 +5,15 @@ from victus.service import VictusService
 
 def test_brain_config_save_and_status(tmp_path) -> None:
     svc = VictusService(str(tmp_path / "t.db"), workspace_root=str(tmp_path))
-    cfg = svc.save_brain_config({
-        "enabled": True,
-        "provider": "openai_compatible",
-        "base_url": "http://127.0.0.1:11434/v1",
-        "model": "qwen3:8b",
-        "timeout_s": 45,
-    })
+    cfg = svc.save_brain_config(
+        {
+            "enabled": True,
+            "provider": "openai_compatible",
+            "base_url": "http://127.0.0.1:11434/v1",
+            "model": "qwen3:8b",
+            "timeout_s": 45,
+        }
+    )
     assert cfg["enabled"] is True
     assert cfg["model"] == "qwen3:8b"
     st = svc.brain_status()

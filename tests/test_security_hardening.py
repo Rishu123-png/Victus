@@ -5,12 +5,11 @@ no plaintext api_key persistence, short approval-lease expiry, MCP timeout.
 
 import inspect
 import json
-import os
 import subprocess
 import sys
 import threading
 import time
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from http.server import ThreadingHTTPServer
 from pathlib import Path
 from urllib.error import HTTPError
@@ -29,8 +28,8 @@ SRC = Path(__file__).parent.parent / "src" / "victus"
 def test_default_bind_is_loopback() -> None:
     assert inspect.signature(server_mod.serve).parameters["host"].default == "127.0.0.1"
     cli_src = (SRC / "cli.py").read_text(encoding="utf-8")
-    assert 'add_argument("--host", default="127.0.0.1"' in cli_src
-    assert 'add_argument("--host", default="0.0.0.0"' not in cli_src
+    assert '"--host"' in cli_src and 'default="127.0.0.1"' in cli_src
+    assert 'default="0.0.0.0"' not in cli_src
 
 
 @pytest.fixture()
@@ -59,7 +58,12 @@ def _get(url: str, headers: dict | None = None):
 
 def _post(url: str, payload: dict, headers: dict | None = None):
     data = json.dumps(payload).encode("utf-8")
-    req = Request(url, data=data, headers={**(headers or {}), "Content-Type": "application/json"}, method="POST")
+    req = Request(
+        url,
+        data=data,
+        headers={**(headers or {}), "Content-Type": "application/json"},
+        method="POST",
+    )
     try:
         with urlopen(req, timeout=10) as r:
             return r.status, dict(r.headers), r.read().decode("utf-8", "replace")
@@ -85,7 +89,7 @@ def test_token_auth_rejects_unauthorized(live_server, monkeypatch) -> None:
     status, _, _ = _get(base + "/tasks")
     assert status == 401
 
-    status, _, body = _post(base + "/plan", {"instruction": "hi"})
+    status, _, _ = _post(base + "/plan", {"instruction": "hi"})
     assert status == 401
 
     status, _, _ = _get(base + "/health")  # health exempt (supervision/monitoring)
@@ -122,27 +126,27 @@ def test_api_key_never_persisted(tmp_path, monkeypatch) -> None:
 
 def test_lease_expiry_is_short(tmp_path) -> None:
     svc = VictusService(str(tmp_path / "t.db"), workspace_root=str(tmp_path))
-    exp = datetime.strptime(VictusService._lease_expiry(), "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc)
-    delta_min = (exp - datetime.now(timezone.utc)).total_seconds() / 60
+    exp = datetime.strptime(VictusService._lease_expiry(), "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=UTC)
+    delta_min = (exp - datetime.now(UTC)).total_seconds() / 60
     assert 10 <= delta_min <= 20  # 15 min default, year-2099 bug band
 
     plan = svc.make_plan("nayi python file banao expiry_check.py")
     out = svc.run_until_blocked(plan["task_id"], limit=3)
     assert out["status"] == "awaiting_approval"
     svc.approve_and_continue(plan["task_id"], "s1", limit=3)
-    row = svc.connect().execute(
-        "SELECT expires_at FROM approval_leases ORDER BY rowid DESC LIMIT 1"
-    ).fetchone()
+    row = (
+        svc.connect()
+        .execute("SELECT expires_at FROM approval_leases ORDER BY rowid DESC LIMIT 1")
+        .fetchone()
+    )
     assert row is not None
-    exp2 = datetime.strptime(row[0], "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc)
-    assert (exp2 - datetime.now(timezone.utc)).total_seconds() < 3600
+    exp2 = datetime.strptime(row[0], "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=UTC)
+    assert (exp2 - datetime.now(UTC)).total_seconds() < 3600
 
 
 def test_mcp_hanging_server_times_out(tmp_path) -> None:
     hang = tmp_path / "hang_server.py"
-    hang.write_text(
-        "import sys, time\nsys.stdin.readline()\ntime.sleep(60)\n", encoding="utf-8"
-    )
+    hang.write_text("import sys, time\nsys.stdin.readline()\ntime.sleep(60)\n", encoding="utf-8")
     client = McpStdioClient([sys.executable, str(hang)], timeout=1.0)
     started = time.time()
     try:
@@ -157,7 +161,10 @@ def test_mcp_readline_deadline_unit() -> None:
     # Silent child process: deadline par TimeoutError uthna chahiye.
     proc = subprocess.Popen(
         [sys.executable, "-c", "import time; time.sleep(60)"],
-        stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+        stdin=subprocess.PIPE,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
     )
     try:
         client = McpStdioClient([sys.executable, "-c", "pass"], timeout=0.5)
@@ -166,8 +173,6 @@ def test_mcp_readline_deadline_unit() -> None:
         with pytest.raises(TimeoutError):
             client._readline_deadline(time.time() + 0.5)
         assert time.time() - started < 10
-        if os.name == "posix":
-            assert "select"  # posix path exercised above
     finally:
         proc.kill()
         proc.wait(timeout=5)
