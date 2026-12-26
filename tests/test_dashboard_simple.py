@@ -56,8 +56,8 @@ def test_dashboard_premium_orb_and_flow_feedback() -> None:
     for marker in ("brainCanvas", "brain-core", "ring-a", "orbWrap",
                    "requestAnimationFrame", "corner c-tl", "speaking", "listening",
                    "edges.forEach", "pulses", "thinking", "anode", "orb-zoom", "pollAgents",
-                   "office-floor", "boss-node", "visionSVG", "robotSVG", "miniSVG",
-                   "holo-table", "bubble", "flowSvg", "miniLayer", "mindStatus", "packets"):
+                   "office-floor", "boss-node", "mindspace-bg", "/assets/mindspace.jpg",
+                   "marker", "mini-orb", "holo-table", "bubble", "flowSvg", "miniLayer", "mindStatus", "packets"):
         assert marker in html
     # the old ring-layer orb is gone — the brain sphere replaces it
     for gone in ("tick-ring", "seg-ring", "orb-textring", 'class="orb-core"'):

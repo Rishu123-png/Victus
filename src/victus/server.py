@@ -160,6 +160,16 @@ class Handler(BaseHTTPRequestHandler):
                 self.send_header("Content-Length", str(len(data)))
                 self.end_headers()
                 return self.wfile.write(data)
+            if parsed.path == "/assets/mindspace.jpg":
+                from pathlib import Path
+                p = Path(__file__).parent / "assets" / "mindspace.jpg"
+                data = p.read_bytes() if p.exists() else b""
+                self.send_response(200 if data else 404)
+                self.send_header("Content-Type", "image/jpeg")
+                self.send_header("Cache-Control", "public, max-age=86400")
+                self.send_header("Content-Length", str(len(data)))
+                self.end_headers()
+                return self.wfile.write(data)
             if parsed.path == "/kill_status":
                 from .runtime import is_killed
                 return _json(self, 200, {"killed": is_killed(self.svc.db_path)})
