@@ -2,7 +2,7 @@ name: release-exe
 
 # Windows .exe build karke GitHub Release par asset lagata hai.
 # Manual: Actions -> release-exe -> Run workflow (tag default v1.0.0).
-# Auto:   jab bhi v* tag push hoga, nayi release par exe attach hoga.
+# Packaging files badlein to branch par test-build chal jaye (attach nahi hota).
 
 on:
   workflow_dispatch:
@@ -12,7 +12,8 @@ on:
         required: true
         default: "v1.0.0"
   push:
-    tags: ["v*"]
+    branches: ["arena/**"]
+    paths: [".github/workflows/release-exe.yml", "victus.spec", "build_exe.bat"]
 
 permissions:
   contents: write
