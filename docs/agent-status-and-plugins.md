@@ -98,3 +98,18 @@ Victus me ab yeh bhi installed hai:
 
   Chat me `mcp tools dikhao` bolo to list aayegi. Tool call `mcp.call`
   capability se hota hai — har call par approval (external tool = hamesha poochh ke).
+
+## Advanced round 2 (Jarvis/OpenUltron classics)
+
+- **Conversation follow-up**: Wake-word bolne ke baad Victus greeting bolega aur
+  khud mic ON kar dega — tumhari agli baat seedha chat me send ho jayegi
+  (ek flow me baat-cheet, dobara wake-word nahi chahiye).
+- **Weather**: `weather in Mumbai` / `Delhi ka mausam kaisa hai` → temp, feels-like,
+  humidity, hawa (wttr.in, koi key nahi). Network na ho to graceful message.
+- **Jokes**: `joke sunao` → Hinglish joke.
+- **Timer**: `5 minute ka timer lagao` → reminder store me timer; time par yaad aayega.
+- **YouTube play**: `play lofi music on youtube` → YouTube search khulega (Windows par).
+- **Clipboard write**: `copy karo: <text>` → clipboard me copy (Windows/macOS/Linux tools).
+- **Brightness**: `set_brightness` action (Windows WMI, laptop monitors par; 0–100, approval-gated).
+- **PC care extra**: system status me temp-folder junk ka size bhi report hota hai
+  (Victus auto-delete nahi karta — sirf batata hai).

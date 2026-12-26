@@ -10,6 +10,7 @@ import os
 import platform
 import shutil
 import subprocess
+import tempfile
 from typing import Any, Mapping
 
 
@@ -174,10 +175,30 @@ def summarize(info: Mapping[str, Any]) -> str:
     if info.get("uptime_minutes") is not None:
         mins = info["uptime_minutes"]
         lines.append(f"Uptime: {mins} minutes ({mins / 60:.1f} hours) · CPU cores: {info.get('cpu_count')}")
+    if info.get("temp_junk_mb"):
+        lines.append(f"Temp files: {info['temp_junk_mb']} MB (Victus auto-delete nahi karta — sirf report)")
     tp = info.get("top_processes") or []
     if tp:
         lines.append("Top processes: " + ", ".join(str(p.get("name")) for p in tp))
     return "\n".join(lines)
+
+
+def _dir_size_mb(path: str, max_entries: int = 8000) -> int:
+    total = 0
+    count = 0
+    try:
+        for _root, _dirs, files in os.walk(path):
+            for name in files:
+                count += 1
+                if count > max_entries:
+                    return total // 1048576
+                try:
+                    total += os.path.getsize(os.path.join(_root, name))
+                except Exception:
+                    pass
+    except Exception:
+        pass
+    return total // 1048576
 
 
 def gather_system_info(root: str | None = None) -> dict[str, Any]:
@@ -210,5 +231,6 @@ def gather_system_info(root: str | None = None) -> dict[str, Any]:
     except Exception:
         info["load_average"] = None
     info["top_processes"] = _top_processes()
+    info["temp_junk_mb"] = _dir_size_mb(tempfile.gettempdir())
     info["summary"] = summarize(info)
     return info

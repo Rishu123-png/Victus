@@ -5,6 +5,8 @@ Phase 1 starts rule-based and can upgrade to gateway-structured planning.
 
 from __future__ import annotations
 
+import re
+import urllib.parse
 from typing import Any, Mapping, Sequence
 
 from . import reminders as reminder_mod, tasks
@@ -100,6 +102,20 @@ def rule_plan(instruction: str, *, allowed_capabilities: set[str] | None = None)
         steps = [{"id": "s1", "capability": "app.action", "resource": "app:screen", "input": {"action": "screenshot", "args": {}}}]
     elif lower in {"screen info", "screen size"} and _can("app.action"):
         steps = [{"id": "s1", "capability": "app.action", "resource": "app:screen", "input": {"action": "screen_info", "args": {}}}]
+    elif "youtube" in lower and any(w in lower for w in ("play", "chalao", "bajao")) and _can("app.action"):
+        q = instruction.strip()
+        q = re.sub(r"(?i)^play\s+", "", q)
+        q = re.sub(r"(?i)^youtube\s+(par\s+)?", "", q)
+        q = re.sub(r"(?i)\s+on\s+youtube\s*$", "", q)
+        q = re.sub(r"(?i)\s+(chalao|bajao)\s*$", "", q)
+        q = re.sub(r"(?i)^play\s+", "", q).strip() or "lofi music"
+        url = "https://www.youtube.com/results?search_query=" + urllib.parse.quote_plus(q)
+        steps = [{"id": "s1", "capability": "app.action", "resource": "app:url", "input": {"action": "open_url", "args": {"url": url}}}]
+    elif any(lower.startswith(pfx) for pfx in ("copy karo:", "copy to clipboard:", "clipboard me likho:", "clipboard me daalo:", "yeh copy karo:")) and _can("app.action"):
+        text = instruction.split(":", 1)[1].strip() if ":" in instruction else ""
+        steps = [{"id": "s1", "capability": "app.action", "resource": "app:desktop", "input": {"action": "clipboard_write", "args": {"text": text}}}]
+    elif "timer" in lower and reminder_mod.parse_delay_seconds(instruction) is not None and _can("reminder.set"):
+        steps = [{"id": "s1", "capability": "reminder.set", "resource": "reminder:pending", "input": {"text": "Timer khatam!", "delay_seconds": reminder_mod.parse_delay_seconds(instruction)}}]
     elif lower in {"lock my pc", "lock pc", "lock my laptop", "pc lock karo", "laptop lock karo", "lock karo", "pc lock kar do"} and _can("app.action"):
         steps = [{"id": "s1", "capability": "app.action", "resource": "app:desktop", "input": {"action": "lock_pc", "args": {}}}]
     elif "clipboard" in lower and _can("app.action"):

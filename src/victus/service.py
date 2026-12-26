@@ -8,7 +8,7 @@ import re
 from dataclasses import dataclass
 from typing import Any, Mapping
 
-from . import agents, app_control, commands, mcp, planner, reminders, skills, system_info, tasks, voice, webtools, workspace
+from . import agents, app_control, commands, mcp, planner, reminders, skills, system_info, tasks, voice, weather, webtools, workspace
 from .approval import MemoryLeaseLedger, SQLiteLeaseLedger, make_lease
 from .config import find_config, load_config
 from .events import EventStore, open_db
@@ -18,6 +18,16 @@ from .kernel import Capability, Channel, Effect, Grant, Taint
 from .memory import Memory
 from . import profile as profile_mod
 from .runtime import is_killed
+
+
+_JOKES = [
+    "Teacher: Bachcho, batao murgi anda deti hai aur gay doodh deti hai — woh janwar kaun sa hai jo dono deta hai? Pappu: Dukaan wala uncle!",
+    "Doctor: Tumhe roz subah jaldi uthna chahiye. Mareez: Doctor sahab, main toh banglow mein rehta hoon, uthna toh naukar ka kaam hai!",
+    "Pappu: Papa, paanch rupaye do, chaat khani hai. Papa: Beta, paanch rupaye mein chaat nahi aati. Pappu: Toh das do, dono khayenge!",
+    "Teacher: Agar ek haath mein chaar seb aur dusre mein teen seb hon toh total kya hoga? Student: Bahut bade haath honge, ma'am!",
+    "Boss: Kaam par late kyun aaye? Employee: Sir, raste mein board laga tha 'School ahead, go slow'... toh main slow-slow aaya!",
+    "Mareez: Doctor sahab, jab main chai peeta hoon toh meri aankh mein dard hota hai. Doctor: Chai peene se pehle cup se chammach nikaal liya karo!",
+]
 
 
 def _probe_ollama_tags(url: str) -> dict[str, Any]:
@@ -1053,6 +1063,43 @@ class VictusService:
                     reply = "\n".join(lines)
                 self.remember("chat_assistant", f"assistant: {reply[:1000]}", source="chat", task_id=task_id)
                 return {"reply": reply, "mode": "mcp_tools", "mcp": data}
+            except Exception:
+                pass
+
+        # 0a6) Weather (Jarvis classic instant command)
+        _wcity = weather.weather_intent_city(msg)
+        if _wcity is not None:
+            try:
+                w = weather.fetch_weather(_wcity)
+                reply = weather.summarize_weather(w)
+                self.remember("chat_assistant", f"assistant: {reply[:1000]}", source="chat", task_id=task_id)
+                return {"reply": reply, "mode": "weather", "weather": w}
+            except Exception as e:  # noqa: BLE001
+                reply = f"Weather nahi mil paya ({e}). Internet check karke dobara try karo."
+                self.remember("chat_assistant", f"assistant: {reply[:1000]}", source="chat", task_id=task_id)
+                return {"reply": reply, "mode": "weather_error"}
+
+        # 0a7) Joke
+        if "joke" in lower or "hasao" in lower or "hansao" in lower:
+            import random as _random
+
+            reply = _random.choice(_JOKES)
+            self.remember("chat_assistant", f"assistant: {reply[:1000]}", source="chat", task_id=task_id)
+            return {"reply": reply, "mode": "joke"}
+
+        # 0a8) Timer (reminder store reuse)
+        if "timer" in lower:
+            try:
+                delay = reminders.parse_delay_seconds(msg)
+                if delay is None:
+                    reply = "Timer kitne minute ka lagao? Aise bolo: '5 minute ka timer lagao'."
+                    self.remember("chat_assistant", f"assistant: {reply[:1000]}", source="chat", task_id=task_id)
+                    return {"reply": reply, "mode": "timer_ask_time"}
+                r = self._reminder_store().add("Timer khatam ho gaya!", delay_seconds=delay)
+                when = f"{delay // 3600} ghante" if delay >= 3600 else (f"{delay // 60} minute" if delay >= 60 else f"{delay} second")
+                reply = f"Timer lag gaya boss — {when} me bajega."
+                self.remember("chat_assistant", f"assistant: {reply[:1000]}", source="chat", task_id=task_id)
+                return {"reply": reply, "mode": "timer", "reminder": r}
             except Exception:
                 pass
 

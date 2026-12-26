@@ -24,7 +24,7 @@ ALLOWED_ACTIONS = {
     "open_app", "focus_window", "type_text", "hotkey", "list_windows",
     "open_url", "screen_info", "screenshot", "active_window",
     "click", "double_click", "right_click", "move_mouse", "scroll",
-    "lock_pc", "clipboard_read",
+    "lock_pc", "clipboard_read", "clipboard_write", "set_brightness",
 }
 ALLOWED_APPS = {
     "notepad": "notepad.exe",
@@ -103,6 +103,19 @@ def validate_action(action: str, args: dict[str, Any] | None = None) -> dict[str
             if v < 0 or v > 10000:
                 raise ValueError(f"{k} out of range")
             args[k] = v
+    if action == "clipboard_write":
+        text = str(args.get("text") or "")
+        if not text:
+            raise ValueError("clipboard_write requires 'text'")
+        if len(text) > 4000:
+            raise ValueError("text too long (max 4000 chars)")
+        args["text"] = text
+    if action == "set_brightness":
+        try:
+            level = int(args.get("level", 50))
+        except Exception:
+            raise ValueError("set_brightness level int hona chahiye (0-100)")
+        args["level"] = max(0, min(100, level))
     if action == "scroll":
         amount = int(args.get("amount", -500))
         if abs(amount) > 10000:
@@ -170,6 +183,33 @@ def _clipboard_read() -> dict[str, Any]:
                 "platform": plat, "error": str(e)}
 
 
+def _clipboard_write(text: str) -> dict[str, Any]:
+    """Clipboard me likho (sirf jab user bole). Cross-platform best-effort."""
+    plat = platform.system()
+    data = str(text or "")
+    try:
+        if plat == "Windows":
+            enc = base64.b64encode(data.encode("utf-8")).decode("ascii")
+            script = f"$t=[Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('{enc}')); Set-Clipboard -Value $t; 'ok'"
+            r = _run_powershell(script)
+            r.update({"action": "clipboard_write", "supported": True, "platform": plat, "chars": len(data)})
+            return r
+        if plat == "Darwin":
+            r = subprocess.run(["pbcopy"], input=data, text=True, capture_output=True, timeout=10)
+            return {"ok": r.returncode == 0, "action": "clipboard_write", "supported": True,
+                    "platform": plat, "chars": len(data)}
+        for cmd in (["xclip", "-selection", "clipboard"], ["xsel", "--clipboard", "--input"], ["wl-copy"]):
+            if shutil.which(cmd[0]):
+                r = subprocess.run(cmd, input=data, text=True, capture_output=True, timeout=10)
+                return {"ok": r.returncode == 0, "action": "clipboard_write", "supported": True,
+                        "platform": plat, "chars": len(data)}
+        return {"ok": False, "action": "clipboard_write", "supported": False, "platform": plat,
+                "error": "Linux par clipboard tool (xclip/xsel/wl-clipboard) installed nahi hai"}
+    except Exception as e:  # noqa: BLE001
+        return {"ok": False, "action": "clipboard_write", "supported": True,
+                "platform": plat, "error": str(e)}
+
+
 def perform_action(action: str, args: dict[str, Any] | None = None) -> dict[str, Any]:
     spec = validate_action(action, args)
     action = spec["action"]
@@ -177,6 +217,9 @@ def perform_action(action: str, args: dict[str, Any] | None = None) -> dict[str,
 
     if action == "clipboard_read":
         return _clipboard_read()
+
+    if action == "clipboard_write":
+        return _clipboard_write(str(args.get("text") or ""))
 
     if not _is_windows():
         return _unsupported(action, args)
@@ -188,6 +231,11 @@ def perform_action(action: str, args: dict[str, Any] | None = None) -> dict[str,
     if action == "lock_pc":
         r = _run_powershell("rundll32.exe user32.dll,LockWorkStation; 'locked'")
         r.update({"action": action, "supported": True, "platform": "Windows"}); return r
+
+    if action == "set_brightness":
+        level = int(args.get("level", 50))
+        r = _run_powershell(f"(Get-WmiObject -Namespace root/WMI -Class WmiMonitorBrightnessMethods).WmiSetBrightness(1, {level}); 'ok'")
+        r.update({"action": action, "supported": True, "platform": "Windows", "level": level}); return r
 
     if action == "active_window":
         script = r"""

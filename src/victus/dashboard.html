@@ -780,6 +780,10 @@ function toggleMic() {
         } catch (err) {}
         $('instruction').value = cleaned;
         setOrb('ready', 'Sun liya, clean kar diya');
+        if (window.__victusConverse) {
+          window.__victusConverse = false;
+          sendCurrent();
+        }
       }
     };
     recognition.onerror = (e) => {
@@ -851,7 +855,7 @@ function toggleWake() {
           appendMsg('assistant', 'Main yahin hoon. Batao, kya karna hai?');
           speak('Main yahin hoon. Batao, kya karna hai?');
           if (rest) { $('instruction').value = rest; sendCurrent(); }
-          else { try { $('instruction').focus(); } catch (err) {} }
+          else { window.__victusConverse = true; try { $('instruction').focus(); } catch (err) {} setTimeout(() => { if (!listening) toggleMic(); }, 1200); }
           return;
         }
       }
