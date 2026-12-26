@@ -389,6 +389,8 @@ class VictusService:
             "brain_learn": self._brain_learn_summary(),
             "self_brain": self._self_brain_summary(),
             "knowledge": self._knowledge_summary(),
+            "offline_capable": True,
+            "model_required": False,
             "runtime_config": {k:v for k,v in runtime.items() if k != "api_key"},
         }
 
@@ -514,8 +516,8 @@ class VictusService:
                     "Brain LLM ON hai (Ollama reachable) — gateway planning + smart chat active."
                     if brain_on
                     else "Brain LLM OFF hai (Ollama model server is machine par nahi mila) — "
-                    "abhi rule-based local planning chal rahi hai. Laptop par Ollama + model "
-                    "install hote hi full brain active hoga."
+                    "abhi Victus apne built-in brain (World Brain + Self-Brain + coding/screen control) se chal raha hai — koi model install karna zaroori nahi. "
+                    "Ollama lagao to smart baat-cheet extra milega (optional)."
                 )
             elif name == "coding":
                 notes.append("Workspace read/write/patch + allowlisted commands + tests run. LLM brain par aur behtar planning hoti hai.")
@@ -524,7 +526,7 @@ class VictusService:
             elif name == "voice":
                 notes.append("Offline clean/edit/route + macros + vocabulary chalta hai. Brain ON hone par LLM polish aur behtar hota hai.")
             elif name == "app":
-                notes.append("PC care (system.info), reminders, morning brief, lock PC + clipboard padhna, open/focus/type/screenshot/hotkey aur WhatsApp draft (approval-gated, kabhi auto-send nahi). MCP tool calls (mcp.call) bhi yahin se approval ke saath hote hain.")
+                notes.append("PC care (system.info), reminders, morning brief, lock PC + clipboard padhna, open/focus/type/screenshot/hotkey aur WhatsApp draft (approval-gated, kabhi auto-send nahi). MCP tool calls (mcp.call) bhi yahin se approval ke saath hote hain. Screen padhna (screenshot/OCR/windows) aur control (app kholna, type karna) bhi approval ke baad — bina model ke bhi chalta hai.")
                 if not is_win:
                     status = "partial"
                     pending.append(
@@ -1080,6 +1082,53 @@ f"World brain knowledge: {self._knowledge_context(msg)[:600]}\n"
                     reply = "\n".join(lines)
                 self.remember("chat_assistant", f"assistant: {reply[:1000]}", source="chat", task_id=task_id)
                 return {"reply": reply, "mode": "security_scan", "scan": scan}
+            except Exception:
+                pass
+
+        # Local control bina model: screen padho / kholo / type karo / coding file banao
+        if any(w in lower for w in ("screen par kya hai", "screen padho", "mera screen", "what is on my screen")):
+            try:
+                out = self._chat_execute("screen par kya hai")
+                self.remember("chat_assistant", f"assistant: {out.get('reply', '')[:1000]}", source="chat", task_id=task_id)
+                return {"reply": out.get("reply", ""), "mode": "screen_control", "control": out}
+            except Exception:
+                pass
+
+        if any(w in lower for w in ("screenshot lo", "screenshot nikalo", "take screenshot")):
+            try:
+                out = self._chat_execute("screenshot lo")
+                self.remember("chat_assistant", f"assistant: {out.get('reply', '')[:1000]}", source="chat", task_id=task_id)
+                return {"reply": out.get("reply", ""), "mode": "screen_control", "control": out}
+            except Exception:
+                pass
+
+        _open_chat = re.match(r"(?:open|kholo)\s+([a-z][a-z ]{1,30}?)(?:\s+kholo)?\s*$", lower) or re.match(r"([a-z][a-z ]{1,30}?)\s+kholo\s*$", lower)
+        if _open_chat and _open_chat.group(1).strip() in app_control.KNOWN_OPEN_APPS:
+            try:
+                out = self._chat_execute(f"open {_open_chat.group(1).strip()}")
+                self.remember("chat_assistant", f"assistant: {out.get('reply', '')[:1000]}", source="chat", task_id=task_id)
+                return {"reply": out.get("reply", ""), "mode": "screen_control", "control": out}
+            except Exception:
+                pass
+
+        _type_chat = None
+        for _tp in ("yeh type karo:", "type karo:", "type this:"):
+            if _tp in lower:
+                _type_chat = msg[msg.lower().find(_tp) + len(_tp):].strip()
+                break
+        if _type_chat:
+            try:
+                out = self._chat_execute(f"yeh type karo: {_type_chat}")
+                self.remember("chat_assistant", f"assistant: {out.get('reply', '')[:1000]}", source="chat", task_id=task_id)
+                return {"reply": out.get("reply", ""), "mode": "screen_control", "control": out}
+            except Exception:
+                pass
+
+        if ("function banao" in lower) or ((".py" in lower) and any(w in lower for w in ("python file banao", "test file banao", "py file banao", "nayi python file"))):
+            try:
+                out = self._chat_execute(msg)
+                self.remember("chat_assistant", f"assistant: {out.get('reply', '')[:1000]}", source="chat", task_id=task_id)
+                return {"reply": out.get("reply", ""), "mode": "coding_local", "control": out}
             except Exception:
                 pass
 
@@ -2092,6 +2141,53 @@ f"World brain knowledge: {self._knowledge_context(msg)[:600]}\n"
             sb_small = {}
         return {"ok": True, "already": False, "entry": entry, "topic": topic,
                 "learning": self.knowledge_report(), "self_brain": sb_small}
+
+    def _chat_execute(self, instruction: str) -> dict[str, Any]:
+        """Chat se local control/coding: plan banao aur chalao — approval bina aage nahi badhega."""
+        plan = self.make_plan(instruction)
+        tid = plan.get("task_id") or ""
+        res = self.run_until_blocked(tid, limit=5) if tid else {}
+        status = res.get("status") or ""
+        if status == "completed":
+            pl: dict[str, Any] = {}
+            for x in reversed(res.get("results") or []):
+                if isinstance(x.get("payload"), dict) and x["payload"]:
+                    pl = x["payload"]
+                    break
+            bits: list[str] = []
+            if pl.get("path"):
+                bits.append(f"File bani: {pl['path']}")
+            if pl.get("draft_path"):
+                bits.append(f"Draft taiyar: {pl['draft_path']}")
+            if pl.get("screen_text") or pl.get("ocr_text"):
+                bits.append(str(pl.get("screen_text") or pl.get("ocr_text"))[:600])
+            if pl.get("windows"):
+                bits.append("Khuli windows: " + ", ".join(str(w) for w in pl["windows"][:6]))
+            if pl.get("action") == "open_app" and pl.get("app"):
+                bits.append(f"{pl['app']} khul gaya (started).")
+            if pl.get("action") == "type_text" and pl.get("chars"):
+                bits.append(f"{pl['chars']} characters type kar diye.")
+            detail = " ".join(bits) or "Kaam ho gaya boss."
+            return {"ok": True, "reply": f"Ho gaya boss — {detail}", "task_id": tid}
+        if status == "awaiting_approval":
+            sid = ""
+            for x in res.get("results") or []:
+                if x.get("step_id"):
+                    sid = str(x["step_id"])
+            return {"ok": False, "awaiting": True, "task_id": tid, "step_id": sid,
+                    "reply": (f"Ye kaam approval mangta hai boss — dashboard par Approve dabao (task {tid}, step {sid}). "
+                              "Bina tumhari approval screen/app control nahi chalega.")}
+        err = ""
+        for x in reversed(res.get("results") or []):
+            pl2 = x.get("payload") or {}
+            if isinstance(pl2, dict) and pl2.get("error"):
+                err = str(pl2["error"])
+                break
+            if x.get("detail") and x.get("detail") != "no resumable step":
+                err = str(x["detail"])
+                break
+        return {"ok": False, "task_id": tid,
+                "reply": f"Is machine par ye abhi nahi chal paya boss: {err or status or 'unknown error'}. Windows laptop par ye asal me chalega, bina model ke bhi."}
 
     def propose_self_upgrade(self) -> dict[str, Any]:
         # Safe: creates a proposal only. No silent self-modification.

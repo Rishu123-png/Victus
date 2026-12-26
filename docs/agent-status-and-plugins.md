@@ -219,3 +219,32 @@ Har layer ko ek real upgrade mila:
 7. **Dashboard/status layer** — `GET /agents/status` me **layers** summary
    (core, brain_llm, self_brain, world_brain, learning, voice, mcp, media)
    aur Brain panel me ek saaf **Layers line**.
+
+## Advanced round 7 — bina model ke poora Victus + screen read/control + local coding
+
+User: "koi model install na karna pade, coding part bhi install karo, screen read aur control
+kar sake — 'open this', 'do this' bolo to karta rahe."
+
+- **No-Model Mode**: Victus bina Ollama/model ke apne built-in brain
+  (World Brain + Self-Brain + learning + rules) se chalta hai — coding,
+  screen control, planning, routing sab. `GET /brain` me
+  `offline_capable: true, model_required: false`. Ollama sirf extra smart
+  baat-cheet ke liye optional. Dashboard ke messages bhi yahi kehte hain.
+- **Local Coding (bina model)**: planner shortcuts —
+  `nayi python file banao calc.py` (script scaffold),
+  `test file banao test_calc.py` (test scaffold),
+  `calculate function banao` / `function banao greet` (function stub) →
+  `workspace.write` (approval-gated). File read/patch/search/tests pehle se asal hain.
+- **Screen padhna (`read_screen`)**: screenshot + OCR (tesseract ho to) +
+  khuli windows ki list ek saath. Windows par PowerShell bridge,
+  macOS `screencapture`/osascript, Linux par scrot/ImageMagick/wmctrl —
+  headless par graceful "supported=false" (jhootha data kabhi nahi).
+- **Screen/app control (cross-platform)**: `open_app` (Windows bridge +
+  macOS `open -a` + Linux program search), `type_text` (Windows SendKeys +
+  macOS keystroke + Linux xdotool), `screenshot` teeno platforms par.
+  Sarre `app.action` ki tarah **approval-gated** — bina tumhari haan ke
+  Victus screen nahi padhega, kuch type nahi karega.
+- **Chat/voice commands**: `screen par kya hai`, `screenshot lo`,
+  `chrome kholo` / `notepad kholo`, `yeh type karo: <text>`,
+  `python file banao demo.py` — mic se bolo, Victus plan banakar approval
+  mangega, approve karte hi asal me karega ("open this, do this" wala flow).

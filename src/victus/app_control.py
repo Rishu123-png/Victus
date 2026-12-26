@@ -24,7 +24,7 @@ ALLOWED_ACTIONS = {
     "open_app", "focus_window", "type_text", "hotkey", "list_windows",
     "open_url", "screen_info", "screenshot", "active_window",
     "click", "double_click", "right_click", "move_mouse", "scroll",
-    "lock_pc", "clipboard_read", "clipboard_write", "set_brightness",
+    "lock_pc", "clipboard_read", "clipboard_write", "set_brightness", "read_screen",
 }
 ALLOWED_APPS = {
     "notepad": "notepad.exe",
@@ -46,7 +46,14 @@ ALLOWED_APPS = {
     "cmd": "cmd.exe",
     "github desktop": "github",
     "settings": "ms-settings:",
+    "spotify": "spotify",
+    "discord": "Discord",
+    "paint": "mspaint.exe",
+    "wordpad": "write.exe",
+    "vlc": "vlc.exe",
+    "files": "explorer.exe",
 }
+KNOWN_OPEN_APPS = set(ALLOWED_APPS) | {"spotify", "discord", "paint", "wordpad", "vlc", "files"}
 ALLOWED_HOTKEYS = {
     "ctrl+c", "ctrl+v", "ctrl+x", "ctrl+a", "ctrl+s", "ctrl+z", "ctrl+shift+z",
     "alt+tab", "alt+f4", "enter", "esc", "tab", "shift+tab", "win+d", "win+e",
@@ -210,6 +217,179 @@ def _clipboard_write(text: str) -> dict[str, Any]:
                 "platform": plat, "error": str(e)}
 
 
+def _screenshot_windows(out_path: str) -> dict[str, Any]:
+    script = (
+        "Add-Type -AssemblyName System.Windows.Forms; "
+        "Add-Type -AssemblyName System.Drawing; "
+        "$b=[System.Windows.Forms.Screen]::PrimaryScreen.Bounds; "
+        "$bmp=New-Object System.Drawing.Bitmap $b.Width,$b.Height; "
+        "$g=[System.Drawing.Graphics]::FromImage($bmp); "
+        "$g.CopyFromScreen($b.Location,[System.Drawing.Point]::Empty,$b.Size); "
+        "$bmp.Save($env:VICTUS_SHOT,[System.Drawing.Imaging.ImageFormat]::Png); "
+        "$g.Dispose(); $bmp.Dispose(); 'ok'"
+    )
+    env = dict(os.environ)
+    env["VICTUS_SHOT"] = out_path
+    proc = subprocess.run(
+        [_powershell(), "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", script],
+        capture_output=True, text=True, timeout=25, env=env, shell=False,
+    )
+    return {"ok": proc.returncode == 0 and os.path.exists(out_path), "exit_code": proc.returncode}
+
+
+def _xplat_screenshot(out: str) -> dict[str, Any]:
+    """Screenshot (macOS/Linux best-effort; Windows bridge alag hai)."""
+    plat = platform.system()
+    try:
+        if plat == "Darwin":
+            r = subprocess.run(["screencapture", out], capture_output=True, text=True, timeout=20)
+            if r.returncode == 0 and os.path.exists(out):
+                return {"ok": True, "supported": True, "action": "screenshot", "platform": plat, "path": out}
+            return {"ok": False, "supported": True, "action": "screenshot", "platform": plat, "error": (r.stderr or "screencapture fail")[:300]}
+        if plat != "Windows":
+            for cmd in (["scrot", out], ["import", "-window", "root", out], ["gnome-screenshot", "-f", out], ["wayshot", "-f", out]):
+                if shutil.which(cmd[0]):
+                    r = subprocess.run(cmd, capture_output=True, text=True, timeout=20)
+                    if r.returncode == 0 and os.path.exists(out):
+                        return {"ok": True, "supported": True, "action": "screenshot", "platform": plat, "path": out}
+            return {"ok": False, "supported": False, "action": "screenshot", "platform": plat,
+                    "error": "Linux par screenshot tool (scrot/ImageMagick/gnome-screenshot) nahi mila"}
+    except Exception as e:  # noqa: BLE001
+        return {"ok": False, "supported": True, "action": "screenshot", "platform": plat, "error": str(e)[:300]}
+    return {"ok": False, "supported": False, "action": "screenshot", "platform": plat, "error": "unsupported platform"}
+
+
+def _xplat_open_app(app: str) -> dict[str, Any]:
+    """App kholo (macOS/Linux; Windows par existing PowerShell bridge)."""
+    plat = platform.system()
+    name = str(app or "").strip().lower()
+    try:
+        if plat == "Darwin":
+            mac = {"chrome": "Google Chrome", "google chrome": "Google Chrome", "notepad": "TextEdit",
+                   "wordpad": "TextEdit", "calculator": "Calculator", "vscode": "Visual Studio Code",
+                   "code": "Visual Studio Code", "explorer": "Finder", "files": "Finder",
+                   "whatsapp": "WhatsApp", "spotify": "Spotify", "discord": "Discord",
+                   "telegram": "Telegram", "terminal": "Terminal", "settings": "System Settings",
+                   "edge": "Microsoft Edge", "firefox": "Firefox", "vlc": "VLC", "paint": "Paint"}
+            r = subprocess.run(["open", "-a", mac.get(name, name)], capture_output=True, text=True, timeout=15)
+            if r.returncode == 0:
+                return {"ok": True, "supported": True, "action": "open_app", "app": name, "platform": plat, "started": True}
+            return {"ok": False, "supported": True, "action": "open_app", "app": name, "platform": plat, "error": (r.stderr or "open -a fail")[:300]}
+        if plat == "Windows":
+            return {"ok": False, "supported": True, "action": "open_app", "app": name, "platform": plat, "error": "handled by windows bridge"}
+        linux_open = {
+            "chrome": ["google-chrome", "chromium", "chromium-browser"], "google chrome": ["google-chrome", "chromium"],
+            "firefox": ["firefox"], "edge": ["microsoft-edge"], "code": ["code"], "vscode": ["code"],
+            "notepad": ["gedit", "gnome-text-editor", "mousepad", "kate"], "wordpad": ["libreoffice", "gedit"],
+            "calculator": ["gnome-calculator", "qalculate", "kcalc"], "calc": ["gnome-calculator"],
+            "terminal": ["gnome-terminal", "konsole", "xterm"], "whatsapp": ["whatsapp"],
+            "telegram": ["telegram"], "spotify": ["spotify"], "discord": ["discord"],
+            "vlc": ["vlc"], "paint": ["pinta", "kolourpaint"], "settings": ["gnome-control-center"],
+            "explorer": ["nautilus"], "files": ["nautilus", "dolphin"],
+        }
+        for cand in linux_open.get(name, [name]):
+            exe = shutil.which(cand)
+            if exe:
+                args = [exe]
+                if name in {"explorer", "files"}:
+                    args.append(os.path.expanduser("~"))
+                proc = subprocess.Popen(args, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                return {"ok": True, "supported": True, "action": "open_app", "app": name, "platform": plat, "started": True, "pid": int(proc.pid)}
+        return {"ok": False, "supported": False, "action": "open_app", "app": name, "platform": plat,
+                "error": f"Linux par '{name}' ka program nahi mila (install karo ya sahi naam batao)"}
+    except Exception as e:  # noqa: BLE001
+        return {"ok": False, "supported": True, "action": "open_app", "app": name, "platform": plat, "error": str(e)[:300]}
+
+
+def _xplat_type_text(text: str) -> dict[str, Any]:
+    """Type karo (macOS/Linux best-effort; Windows SendKeys bridge alag)."""
+    plat = platform.system()
+    data = str(text or "")
+    try:
+        if plat == "Darwin":
+            lines = []
+            for ln in data.split("\n"):
+                esc = ln.replace("\\", "\\\\").replace('"', '\\"')
+                lines.append(f'"{esc}"')
+            expr = " & return & ".join(lines) if lines else '""'
+            script = f'tell application "System Events" to keystroke ({expr})'
+            r = subprocess.run(["osascript", "-e", script], capture_output=True, text=True, timeout=20)
+            if r.returncode == 0:
+                return {"ok": True, "supported": True, "action": "type_text", "platform": plat, "chars": len(data)}
+            return {"ok": False, "supported": True, "action": "type_text", "platform": plat, "error": (r.stderr or "osascript fail")[:300]}
+        if plat != "Windows":
+            if shutil.which("xdotool"):
+                r = subprocess.run(["xdotool", "type", "--clearmodifiers", "--delay", "12", "--", data], capture_output=True, text=True, timeout=30)
+                if r.returncode == 0:
+                    return {"ok": True, "supported": True, "action": "type_text", "platform": plat, "chars": len(data)}
+                return {"ok": False, "supported": True, "action": "type_text", "platform": plat, "error": (r.stderr or "xdotool fail")[:300]}
+            return {"ok": False, "supported": False, "action": "type_text", "platform": plat,
+                    "error": "Linux par xdotool installed nahi hai (type_text ke liye chahiye)"}
+    except Exception as e:  # noqa: BLE001
+        return {"ok": False, "supported": True, "action": "type_text", "platform": plat, "error": str(e)[:300]}
+    return {"ok": False, "supported": False, "action": "type_text", "platform": plat, "error": "unsupported platform"}
+
+
+def _read_screen() -> dict[str, Any]:
+    """Screen padho: screenshot + OCR (agar tesseract ho) + khuli windows ki list.
+
+    Sirf approval ke baad chalta hai (app.action gate). Headless machine par
+    graceful supported=false deta hai — jhootha data kabhi nahi.
+    """
+    plat = platform.system()
+    fd, out_path = tempfile.mkstemp(prefix="victus_readscreen_", suffix=".png")
+    os.close(fd)
+    shot_ok = False
+    try:
+        if plat == "Windows":
+            shot_ok = bool(_screenshot_windows(out_path).get("ok"))
+        elif plat == "Darwin":
+            r = subprocess.run(["screencapture", out_path], capture_output=True, text=True, timeout=20)
+            shot_ok = r.returncode == 0 and os.path.exists(out_path)
+        else:
+            for cmd in (["scrot", out_path], ["import", "-window", "root", out_path], ["gnome-screenshot", "-f", out_path]):
+                if shutil.which(cmd[0]):
+                    r = subprocess.run(cmd, capture_output=True, text=True, timeout=20)
+                    if r.returncode == 0 and os.path.exists(out_path):
+                        shot_ok = True
+                        break
+    except Exception:
+        shot_ok = False
+    ocr_text = ""
+    if shot_ok:
+        tess = shutil.which("tesseract")
+        if tess:
+            try:
+                r = subprocess.run([tess, out_path, "stdout"], capture_output=True, text=True, timeout=30)
+                ocr_text = (r.stdout or "")[:3500].strip()
+            except Exception:
+                ocr_text = ""
+    windows: list[str] = []
+    try:
+        if plat == "Windows":
+            r = _run_powershell("Get-Process | Where-Object {$_.MainWindowTitle} | Select-Object -First 20 -ExpandProperty MainWindowTitle")
+            windows = [ln.strip() for ln in (r.get("stdout") or "").splitlines() if ln.strip()][:20]
+        elif plat == "Darwin":
+            r = subprocess.run(["osascript", "-e", 'tell application "System Events" to get name of first process whose frontmost is true'], capture_output=True, text=True, timeout=10)
+            if (r.stdout or "").strip():
+                windows = [r.stdout.strip()]
+        else:
+            if shutil.which("wmctrl"):
+                r = subprocess.run(["wmctrl", "-l"], capture_output=True, text=True, timeout=10)
+                for ln in (r.stdout or "").splitlines():
+                    parts = ln.split(None, 3)
+                    if len(parts) == 4 and parts[3].strip():
+                        windows.append(parts[3].strip())
+    except Exception:
+        windows = windows or []
+    if not shot_ok and not windows:
+        return {"ok": False, "supported": False, "action": "read_screen", "platform": plat,
+                "error": "Screen padh nahi paya — is machine par screenshot/window tool nahi mila (headless ho sakta hai). Windows laptop par PowerShell bridge se asal screen padhega; Linux par scrot/ImageMagick/wmctrl install karo."}
+    return {"ok": True, "supported": True, "action": "read_screen", "platform": plat,
+            "screenshot_path": out_path if shot_ok else "", "screen_text": ocr_text, "windows": windows[:20],
+            "note": "OCR text approval ke baad mili hai. OCR tool na ho to windows list hi summary hai."}
+
+
 def perform_action(action: str, args: dict[str, Any] | None = None) -> dict[str, Any]:
     spec = validate_action(action, args)
     action = spec["action"]
@@ -221,7 +401,17 @@ def perform_action(action: str, args: dict[str, Any] | None = None) -> dict[str,
     if action == "clipboard_write":
         return _clipboard_write(str(args.get("text") or ""))
 
+    if action == "read_screen":
+        return _read_screen()
+
     if not _is_windows():
+        if action == "open_app":
+            return _xplat_open_app(str(args["app"]))
+        if action == "screenshot":
+            _out = str(args.get("path") or "").strip() or os.path.join(tempfile.gettempdir(), "victus_screenshot.png")
+            return _xplat_screenshot(_out)
+        if action == "type_text":
+            return _xplat_type_text(str(args.get("text") or ""))
         return _unsupported(action, args)
 
     if action == "list_windows":

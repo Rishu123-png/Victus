@@ -150,6 +150,8 @@ def route_instruction(instruction: str) -> AgentSpec:
         return AGENTS["boss"]
     if "remind" in lower or "yaad dila" in lower or "yaad karna" in lower:
         return AGENTS["boss"]
+    if any(p in lower for p in ("screen par kya hai", "screen padho", "screen par dikh", "type karo", "yeh type", "type this:")):
+        return AGENTS["app"]
 
     # explicit local workspace/command intents -> coding
     coding_prefixes = ("read ", "list", "write ", "run ", "edit ", "patch ", "fix ", "refactor ")

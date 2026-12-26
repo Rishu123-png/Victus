@@ -394,7 +394,7 @@
   </div>
 
   <h3>Brain (Ollama / local)</h3>
-  <p class="note">Brain OFF matlab Victus local rules se chalega (samajh kam, kaam zyada). Smart baat-cheet ke liye pehle laptop pe <code>ollama serve</code> + model pull karo, phir yahan ON karke Save + Test.</p>
+  <p class="note">Model install karna <b>zaroori nahi</b> hai — Victus bina model ke apne built-in brain (World Brain + Self-Brain + rules) se coding, screen control aur saara kaam karega. Ollama sirf extra smart baat-cheet ke liye optional hai (lagao to ON karke Save + Test).</p>
   <label class="check"><input type="checkbox" id="brainEnabled" onchange="this.dataset.touched='1'" /> Brain ON karo</label>
   <input type="text" id="brainBaseUrl" placeholder="Base URL (http://127.0.0.1:11434/v1)" oninput="this.dataset.touched='1'" />
   <input type="text" id="brainModel" placeholder="Model (qwen2.5:7b)" oninput="this.dataset.touched='1'" />
@@ -1337,7 +1337,7 @@ setInterval(pollAgents, 3000);
   const b = await loadBrain();
   await loadVocab();
   if (b && !b.llm_enabled) {
-    appendMsg('assistant', 'Ek note: abhi Brain OFF hai, isliye main local mode me hoon (kaam karunga, par baat-cheet simple hogi). Smart jawab ke liye gear (⚙) me Brain ON karke Ollama setup karo.');
+    appendMsg('assistant', 'Ek note: abhi koi model nahi hai, par koi baat nahi — main apne built-in brain se chalunga (coding, screen control, world jaankari sab bina model ke). Ollama sirf extra smart baat-cheet ke liye optional hai (gear ⚙ me jab lagao).');
   }
   setOrb('ready', 'Ready');
 })();

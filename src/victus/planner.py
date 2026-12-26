@@ -80,6 +80,14 @@ def rule_plan(instruction: str, *, allowed_capabilities: set[str] | None = None)
     def _can(cap: str) -> bool:
         return cap in allowed
 
+    _open_rev = re.match(r"([a-z][a-z ]{1,30}?)\s+kholo\s*$", lower)
+    _open_fwd = re.match(r"(?:open|kholo)\s+([a-z][a-z ]{1,30}?)\s*$", lower)
+    _open_m = _open_rev or _open_fwd
+    _open_name = _open_m.group(1).strip() if _open_m else ""
+    _KNOWN_OPEN = {"chrome", "google chrome", "notepad", "calculator", "calc", "vscode", "code",
+                   "explorer", "files", "whatsapp", "telegram", "spotify", "discord", "paint",
+                   "wordpad", "terminal", "settings", "edge", "firefox", "vlc", "github desktop"}
+
     voice_clean_prefixes = ("dictate ", "voice clean ", "clean transcript", "clean this:", "transcribe ")
     if any(lower.startswith(p) for p in voice_clean_prefixes) and _can("voice.clean"):
         rest = instruction
@@ -116,6 +124,32 @@ def rule_plan(instruction: str, *, allowed_capabilities: set[str] | None = None)
         steps = [{"id": "s1", "capability": "app.action", "resource": "app:desktop", "input": {"action": "clipboard_write", "args": {"text": text}}}]
     elif "timer" in lower and reminder_mod.parse_delay_seconds(instruction) is not None and _can("reminder.set"):
         steps = [{"id": "s1", "capability": "reminder.set", "resource": "reminder:pending", "input": {"text": "Timer khatam!", "delay_seconds": reminder_mod.parse_delay_seconds(instruction)}}]
+    elif any(p in lower for p in ("screen par kya hai", "screen padho", "read my screen", "what is on my screen", "screen dikhao", "screen par dikh")) and _can("app.action"):
+        steps = [{"id": "s1", "capability": "app.action", "resource": "app:screen", "input": {"action": "read_screen", "args": {}}}]
+    elif any(p in lower for p in ("screenshot lo", "screenshot nikalo", "screen shot lo")) and _can("app.action"):
+        steps = [{"id": "s1", "capability": "app.action", "resource": "app:screen", "input": {"action": "screenshot", "args": {}}}]
+    elif any(lower.startswith(pfx) for pfx in ("yeh type karo:", "type karo:", "type this:", "likho yeh:")) and _can("app.action"):
+        _txt = instruction.split(":", 1)[1].strip() if ":" in instruction else ""
+        steps = [{"id": "s1", "capability": "app.action", "resource": "app:desktop", "input": {"action": "type_text", "args": {"text": _txt}}}]
+    elif _open_name in _KNOWN_OPEN and _can("app.action"):
+        steps = [{"id": "s1", "capability": "app.action", "resource": f"app:{_open_name}", "input": {"action": "open_app", "args": {"app": _open_name}}}]
+    elif _can("workspace.write") and re.search(r"([\w\-]+\.py)\b", lower) and any(p in lower for p in ("test file banao", "tests banao", "test banao")):
+        _p = re.search(r"([\w\-]+\.py)\b", lower).group(1)
+        _path = _p if _p.startswith("tests/") else ("tests/" + _p if _p.startswith("test_") else "tests/test_" + _p)
+        _content = '"""Victus local coding: auto-generated test file."""\n\n\ndef test_placeholder():\n    assert True\n'
+        steps = [{"id": "s1", "capability": "workspace.write", "resource": f"workspace:{_path}", "input": {"path": _path, "content": _content}}]
+    elif _can("workspace.write") and re.search(r"([\w\-]+\.py)\b", lower) and any(p in lower for p in ("python file", "py file")) and any(w in lower for w in ("banao", "create", "nayi", "new")):
+        _path = re.search(r"([\w\-]+\.py)\b", lower).group(1)
+        _content = '"""Victus local coding: auto-generated script."""\n\n\ndef main():\n    pass\n\n\nif __name__ == "__main__":\n    main()\n'
+        steps = [{"id": "s1", "capability": "workspace.write", "resource": f"workspace:{_path}", "input": {"path": _path, "content": _content}}]
+    elif _can("workspace.write") and "function" in lower and any(w in lower for w in ("banao", "likho", "create")):
+        _fm = re.search(r"([a-zA-Z_]\w*)\s+function\s+(?:banao|likho)", instruction) or re.search(r"function\s+(?:banao\s+de\s+|banao\s+|likho\s+)?([a-zA-Z_]\w*)", instruction)
+        _fn = _fm.group(1) if _fm else ""
+        if _fn and _fn.lower() not in {"banao", "likho", "create", "function"}:
+            _content = f'def {_fn}():\n    """TODO: {_fn} implement karo."""\n    raise NotImplementedError\n'
+            steps = [{"id": "s1", "capability": "workspace.write", "resource": f"workspace:{_fn}.py", "input": {"path": f"{_fn}.py", "content": _content}}]
+        else:
+            steps = [{"id": "s1", "capability": "workspace.write", "resource": "workspace:script.py", "input": {"path": "script.py", "content": "def main():\n    pass\n"}}]
     elif lower in {"lock my pc", "lock pc", "lock my laptop", "pc lock karo", "laptop lock karo", "lock karo", "pc lock kar do"} and _can("app.action"):
         steps = [{"id": "s1", "capability": "app.action", "resource": "app:desktop", "input": {"action": "lock_pc", "args": {}}}]
     elif "clipboard" in lower and _can("app.action"):
