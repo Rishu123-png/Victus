@@ -149,9 +149,9 @@
   .anode.working .st{opacity:1; color:#5eead4}
   #flowSvg{position:absolute; inset:0; width:100%; height:100%; pointer-events:none; opacity:0; transition:opacity .4s}
   body.orb-zoom #flowSvg{opacity:1}
-  .flow-line{stroke-width:.55; opacity:.32; stroke-dasharray:2.4 2; animation:flowdash 1.1s linear infinite}
-  .flow-line.hot{opacity:.95; stroke-width:.85}
-  @keyframes flowdash{to{stroke-dashoffset:-8.8}}
+  .neural-edge{stroke:rgba(94,234,212,.34); stroke-width:.38; transition:opacity .3s}
+  .neural-edge.hot{opacity:1; stroke-width:.7}
+  .neural-node{filter:drop-shadow(0 0 3px rgba(125,220,255,.85))}
   .packet{opacity:.95}
   #miniLayer{position:absolute; inset:0; pointer-events:none; opacity:0; transition:opacity .5s}
   body.orb-zoom #miniLayer{opacity:1}
@@ -1023,7 +1023,7 @@ const AGENTS_UI = [
   {name: 'app', label: 'APP', x: 89, y: 78, c: '#fb923c', rot: '0deg'},
   {name: 'media', label: 'MEDIA', x: 50, y: 85, c: '#f472b6', rot: '0deg'}
 ];
-const agentEls = {}; const flowLines = {}; const agentWorking = {};
+const agentEls = {}; const flowLines = {}; const agentWorking = {}; const neuralNodes = []; const neuralEdges = [];
 function setAgentUI(name, working, statusLabel, bubbleText) {
   const el = agentEls[name];
   if (!el) return;
@@ -1034,8 +1034,13 @@ function setAgentUI(name, working, statusLabel, bubbleText) {
   const bub = el.querySelector('.bubble');
   if (bub && bubbleText) bub.textContent = bubbleText;
   agentWorking[name] = !!working;
-  const fl = flowLines[name];
-  if (fl) fl.classList.toggle('hot', !!working);
+  const ag = AGENTS_UI.find(x => x.name === name);
+  neuralEdges.forEach(e => {
+    if (e.a.name === name || e.b.name === name) {
+      e.el.classList.toggle('hot', !!working);
+      e.el.style.stroke = (working && ag) ? ag.c : '';
+    }
+  });
   const ms = $('mindStatus');
   if (ms) {
     let n = 0;
@@ -1070,15 +1075,49 @@ function setAgentUI(name, working, statusLabel, bubbleText) {
   });
 })();
 const SVGNS = 'http://www.w3.org/2000/svg';
+function dist2(a, b) { const dx = a.x - b.x, dy = a.y - b.y; return dx * dx + dy * dy; }
 (function buildFlow() {
   const fs = $('flowSvg'); if (!fs) return;
-  AGENTS_UI.filter(a => a.name !== 'boss').forEach(a => {
+  AGENTS_UI.forEach(a => neuralNodes.push({x: a.x, y: a.y, name: a.name, c: a.c, boss: a.name === 'boss'}));
+  const mains = neuralNodes.slice();
+  for (let i = 0; i < 26; i++) {
+    let x = 8 + ((i * 37 + 13) % 84), y = 10 + ((i * 53 + 29) % 78);
+    if (mains.some(m => dist2(m, {x: x, y: y}) < 90)) { x += 5; y += 6; }
+    neuralNodes.push({x: x, y: y, name: null, c: '#7dd3fc', boss: false});
+  }
+  const seen = new Set();
+  function addEdge(a, b) {
+    if (a === b) return;
+    const ia = neuralNodes.indexOf(a), ib = neuralNodes.indexOf(b);
+    const k = Math.min(ia, ib) + '-' + Math.max(ia, ib);
+    if (seen.has(k)) return;
+    seen.add(k);
     const ln = document.createElementNS(SVGNS, 'line');
     ln.setAttribute('x1', a.x); ln.setAttribute('y1', a.y);
-    ln.setAttribute('x2', '50'); ln.setAttribute('y2', '16');
-    ln.setAttribute('stroke', a.c); ln.setAttribute('class', 'flow-line');
-    ln.setAttribute('data-agent', a.name);
-    fs.appendChild(ln); flowLines[a.name] = ln;
+    ln.setAttribute('x2', b.x); ln.setAttribute('y2', b.y);
+    ln.setAttribute('class', 'neural-edge');
+    fs.appendChild(ln);
+    neuralEdges.push({a: a, b: b, el: ln});
+  }
+  for (let i = 0; i < neuralNodes.length; i++)
+    for (let j = i + 1; j < neuralNodes.length; j++)
+      if (dist2(neuralNodes[i], neuralNodes[j]) < 700) addEdge(neuralNodes[i], neuralNodes[j]);
+  neuralNodes.forEach(n => {
+    const deg = neuralEdges.filter(e => e.a === n || e.b === n).length;
+    if (deg < 2) neuralNodes.filter(o => o !== n).sort((p, q) => dist2(n, p) - dist2(n, q)).slice(0, 2).forEach(o => addEdge(n, o));
+  });
+  neuralNodes.forEach(n => {
+    if (n.name) {
+      const halo = document.createElementNS(SVGNS, 'circle');
+      halo.setAttribute('cx', n.x); halo.setAttribute('cy', n.y);
+      halo.setAttribute('r', n.boss ? 3.2 : 2.2); halo.setAttribute('fill', n.c); halo.setAttribute('opacity', '.22');
+      fs.appendChild(halo);
+    }
+    const c = document.createElementNS(SVGNS, 'circle');
+    c.setAttribute('cx', n.x); c.setAttribute('cy', n.y);
+    c.setAttribute('r', n.boss ? 1.5 : (n.name ? 1.05 : 0.55));
+    c.setAttribute('fill', n.c); c.setAttribute('class', 'neural-node');
+    fs.appendChild(c);
   });
 })();
 const minis = [];
@@ -1094,15 +1133,23 @@ const minis = [];
     minis.push({el: d, r: 15 + (i % 5) * 6.5, sp: (0.055 + (i % 4) * 0.018) * (i % 2 ? -1 : 1), ph: i * 0.83 + (i % 3), bob: i * 1.37});
   }
 })();
-const packets = [];
-let lastPacketAt = 0;
-function spawnPacket(from) {
-  const fs = $('flowSvg'); if (!fs || packets.length >= 26) return;
+const pulses = [];
+let lastPulseAt = 0;
+function incidentEdges(node) { return neuralEdges.filter(e => e.a === node || e.b === node); }
+function otherEnd(e, node) { return e.a === node ? e.b : e.a; }
+function spawnPulse(from) {
+  const edges = incidentEdges(from);
+  const fs = $('flowSvg');
+  if (!edges.length || pulses.length >= 30 || !fs) return;
+  const e = edges[Math.floor(Math.random() * edges.length)];
+  const to = otherEnd(e, from);
   const c = document.createElementNS(SVGNS, 'circle');
-  c.setAttribute('r', '1.15'); c.setAttribute('class', 'packet'); c.setAttribute('fill', from.c);
+  c.setAttribute('r', from.name ? '1.15' : '0.85');
+  c.setAttribute('class', 'packet');
+  c.setAttribute('fill', from.c);
   c.setAttribute('cx', from.x); c.setAttribute('cy', from.y);
   fs.appendChild(c);
-  packets.push({el: c, x0: from.x, y0: from.y, x1: 50, y1: 16, t: 0, sp: 0.011 + Math.random() * 0.01});
+  pulses.push({el: c, from: from, to: to, edge: e, t: 0, sp: 0.02 + Math.random() * 0.02, hops: 0});
 }
 function pulseGem() {
   const b = agentEls['boss']; if (!b) return;
@@ -1120,18 +1167,30 @@ function mindFrame(ts) {
     m.el.style.left = x + '%'; m.el.style.top = y + '%';
     m.el.style.transform = 'translate(-50%,-50%) rotate(' + (Math.cos(m.ph) >= 0 ? 7 : -7) + 'deg)';
   });
-  const busyNames = AGENTS_UI.filter(a => a.name !== 'boss' && agentWorking[a.name]);
-  if (now - lastPacketAt > (busyNames.length ? 240 : 850)) {
-    lastPacketAt = now;
-    const pool = AGENTS_UI.filter(a => a.name !== 'boss');
-    const src = busyNames.length ? busyNames : pool;
-    spawnPacket(src[Math.floor(Math.random() * src.length)]);
+  const bossNode = neuralNodes[0];
+  const busyNodes = neuralNodes.filter(n => n.name && n.name !== 'boss' && agentWorking[n.name]);
+  if (bossNode && now - lastPulseAt > (busyNodes.length ? 170 : 480)) {
+    lastPulseAt = now;
+    const src = busyNodes.length ? busyNodes[Math.floor(Math.random() * busyNodes.length)] : neuralNodes[Math.floor(Math.random() * neuralNodes.length)];
+    spawnPulse(src);
   }
-  for (let i = packets.length - 1; i >= 0; i--) {
-    const pk = packets[i]; pk.t += pk.sp;
-    if (pk.t >= 1) { pk.el.remove(); packets.splice(i, 1); pulseGem(); continue; }
-    pk.el.setAttribute('cx', pk.x0 + (pk.x1 - pk.x0) * pk.t);
-    pk.el.setAttribute('cy', pk.y0 + (pk.y1 - pk.y0) * pk.t);
+  for (let i = pulses.length - 1; i >= 0; i--) {
+    const pk = pulses[i]; pk.t += pk.sp;
+    if (pk.t >= 1) {
+      const arrived = pk.to;
+      if (arrived.boss) { pk.el.remove(); pulses.splice(i, 1); pulseGem(); continue; }
+      pk.hops++;
+      const opts = incidentEdges(arrived).filter(e => e !== pk.edge);
+      const toward = opts.filter(e => dist2(otherEnd(e, arrived), bossNode) < dist2(arrived, bossNode));
+      const pool = (toward.length && pk.hops < 5) ? toward : opts;
+      if (pool.length && Math.random() < 0.75) {
+        const e2 = pool[Math.floor(Math.random() * pool.length)];
+        pk.edge = e2; pk.from = arrived; pk.to = otherEnd(e2, arrived); pk.t = 0;
+      } else { pk.el.remove(); pulses.splice(i, 1); continue; }
+    }
+    const x = pk.from.x + (pk.to.x - pk.from.x) * pk.t;
+    const y = pk.from.y + (pk.to.y - pk.from.y) * pk.t;
+    pk.el.setAttribute('cx', x); pk.el.setAttribute('cy', y);
   }
 }
 requestAnimationFrame(mindFrame);
