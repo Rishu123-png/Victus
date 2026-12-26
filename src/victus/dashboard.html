@@ -795,7 +795,7 @@ document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeChat(
   const ctx = canvas.getContext('2d');
   const panel = $('orbPanel');
   const pts = [];
-  const N = 300;
+  const N = 260;
   const golden = Math.PI * (3 - Math.sqrt(5));
   for (let i = 0; i < N; i++) {
     const y = 1 - (i / (N - 1)) * 2;
@@ -803,6 +803,14 @@ document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeChat(
     const th = golden * i;
     pts.push({x: Math.cos(th) * r, y: y, z: Math.sin(th) * r, outer: 1, ph: Math.random() * 6.28});
   }
+  const edges = [];
+  for (let i = 0; i < pts.length; i++) {
+    for (let j = i + 1; j < pts.length; j++) {
+      const dx = pts[i].x - pts[j].x, dy = pts[i].y - pts[j].y, dz = pts[i].z - pts[j].z;
+      if (dx * dx + dy * dy + dz * dz < 0.13) edges.push([i, j]);
+    }
+  }
+  let pulses = [];
   let W = 520, H = 520;
   function fit() {
     const rect = canvas.getBoundingClientRect();
@@ -849,11 +857,39 @@ document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeChat(
       const jr = 1 + 0.02 * Math.sin(t * 0.0014 + p.ph * 3.0);
       return {x: x * jr, y: y * jr, z: z * jr, outer: p.outer, ph: p.ph};
     });
-    ctx.globalCompositeOperation = 'destination-out';
-    ctx.fillStyle = 'rgba(0,0,0,0.30)';
-    ctx.fillRect(0, 0, W, H);
-    ctx.globalCompositeOperation = 'source-over';
+    ctx.clearRect(0, 0, W, H);
+    ctx.lineWidth = Math.max(1, W / 520);
     const order = proj.map((p, i) => i).sort((a, b) => proj[a].z - proj[b].z);
+    edges.forEach(e => {
+      const a = proj[e[0]], b = proj[e[1]];
+      const depth = ((a.z + b.z) / 2 + 1) / 2;
+      const alpha = (0.04 + 0.42 * depth) * (a.outer && b.outer ? 1 : 0.55);
+      ctx.strokeStyle = 'rgba(' + cur[0] + ',' + cur[1] + ',' + cur[2] + ',' + alpha.toFixed(3) + ')';
+      ctx.beginPath();
+      ctx.moveTo(W / 2 + a.x * R, H / 2 + a.y * R);
+      ctx.lineTo(W / 2 + b.x * R, H / 2 + b.y * R);
+      ctx.stroke();
+    });
+    /* neural pulses travelling along the synapses — signals firing */
+    const busy = speed > 1.4;
+    const spawn = busy ? 3 : 1;
+    for (let k = 0; k < spawn; k++) {
+      if (pulses.length < 150 && edges.length) pulses.push({e: (Math.random() * edges.length) | 0, t: 0, sp: 0.014 + Math.random() * 0.022});
+    }
+    pulses = pulses.filter(p => {
+      p.t += p.sp * speed;
+      if (p.t > 1) return false;
+      const a = proj[edges[p.e][0]], b = proj[edges[p.e][1]];
+      const x = a.x + (b.x - a.x) * p.t, y = a.y + (b.y - a.y) * p.t;
+      const depth = ((a.z + (b.z - a.z) * p.t) + 1) / 2;
+      const fade = Math.sin(Math.PI * p.t);
+      const pr = (1 + 2.4 * depth) * (W / 520);
+      ctx.fillStyle = 'rgba(' + cur[0] + ',' + cur[1] + ',' + cur[2] + ',' + (0.30 * fade).toFixed(3) + ')';
+      ctx.beginPath(); ctx.arc(W / 2 + x * R, H / 2 + y * R, pr * 2.6, 0, 6.2832); ctx.fill();
+      ctx.fillStyle = 'rgba(255,255,255,' + (0.85 * fade).toFixed(3) + ')';
+      ctx.beginPath(); ctx.arc(W / 2 + x * R, H / 2 + y * R, pr, 0, 6.2832); ctx.fill();
+      return true;
+    });
     order.forEach(i => {
       const p = proj[i];
       const depth = (p.z + 1) / 2;
