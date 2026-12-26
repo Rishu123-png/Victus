@@ -1,0 +1,51 @@
+name: release-exe
+
+# Windows .exe build karke GitHub Release par asset lagata hai.
+# Manual: Actions -> release-exe -> Run workflow (tag default v1.0.0).
+# Auto:   jab bhi v* tag push hoga, nayi release par exe attach hoga.
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag jisme Victus.exe attach karna hai"
+        required: true
+        default: "v1.0.0"
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: install build deps
+        run: python -m pip install -e ".[dev]" pyinstaller keyring
+      - name: build Victus.exe
+        run: python -m PyInstaller --clean --noconfirm victus.spec
+      - name: smoke test exe
+        shell: pwsh
+        run: |
+          dist/Victus.exe --help > smoke.txt 2>&1
+          if ($LASTEXITCODE -ne 0) { Get-Content smoke.txt; exit 1 }
+          Get-Content smoke.txt | Select-Object -First 5
+          dir dist/Victus.exe
+      - name: attach exe to release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG_INPUT: ${{ inputs.tag }}
+        run: |
+          $tag = $TAG_INPUT
+          if ($env:GITHUB_REF_NAME -like 'v*') { $tag = $env:GITHUB_REF_NAME }
+          gh release upload $tag dist/Victus.exe --clobber
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Victus-exe
+          path: dist/Victus.exe
