@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hmac
 import json
 import os
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -13,13 +14,42 @@ from .runtime import engage_kill, release_kill
 from .service import VictusService
 
 
+def _api_token() -> str:
+    return os.environ.get("VICTUS_API_TOKEN", "").strip()
+
+
+def _is_loopback(hostname: str) -> bool:
+    h = (hostname or "").strip().lower()
+    return h in {"localhost", "::1"} or h.startswith("127.")
+
+
+def _allowed_cors_origin(handler: BaseHTTPRequestHandler) -> str:
+    """Echo back only loopback origins or same-host origins (no more '*')."""
+    origin = (handler.headers.get("Origin") or "").strip()
+    if not origin:
+        return ""
+    try:
+        parsed = urlparse(origin)
+    except Exception:
+        return ""
+    host = (parsed.hostname or "").lower()
+    req_host = (handler.headers.get("Host") or "").strip()
+    if _is_loopback(host) or origin.rstrip("/") in (f"http://{req_host}", f"https://{req_host}"):
+        return origin
+    return ""
+
+
+
 def _json(handler: BaseHTTPRequestHandler, status: int, payload: object) -> None:
     body = json.dumps(payload, indent=2).encode("utf-8")
     handler.send_response(status)
     handler.send_header("Content-Type", "application/json; charset=utf-8")
     handler.send_header("Content-Length", str(len(body)))
-    handler.send_header("Access-Control-Allow-Origin", "*")
-    handler.send_header("Access-Control-Allow-Headers", "Content-Type")
+    _origin = _allowed_cors_origin(handler)
+    if _origin:
+        handler.send_header("Access-Control-Allow-Origin", _origin)
+        handler.send_header("Vary", "Origin")
+    handler.send_header("Access-Control-Allow-Headers", "Content-Type, X-Victus-Token, Authorization")
     handler.send_header("Access-Control-Allow-Methods", "GET,POST,OPTIONS")
     handler.end_headers()
     handler.wfile.write(body)
@@ -46,12 +76,26 @@ class Handler(BaseHTTPRequestHandler):
         raw = self.rfile.read(length) if length else b"{}"
         return json.loads(raw.decode("utf-8") or "{}")
 
+    def _authorized(self, path: str) -> bool:
+        token = _api_token()
+        if not token:
+            return True
+        if path in {"/", "/health"}:
+            return True
+        provided = (self.headers.get("X-Victus-Token") or "").strip()
+        authz = (self.headers.get("Authorization") or "").strip()
+        if authz.lower().startswith("bearer "):
+            provided = authz[7:].strip()
+        return bool(provided) and hmac.compare_digest(provided, token)
+
     def do_OPTIONS(self) -> None:  # noqa: N802
         _json(self, 200, {"ok": True})
 
     def do_GET(self) -> None:  # noqa: N802
         parsed = urlparse(self.path)
         parts = [p for p in parsed.path.split("/") if p]
+        if not self._authorized(parsed.path):
+            return _json(self, 401, {"ok": False, "error": "unauthorized: VICTUS_API_TOKEN required (header X-Victus-Token)"})
         try:
             if parsed.path == "/":
                 from pathlib import Path
@@ -226,6 +270,8 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self) -> None:  # noqa: N802
         parsed = urlparse(self.path)
+        if not self._authorized(parsed.path):
+            return _json(self, 401, {"ok": False, "error": "unauthorized: VICTUS_API_TOKEN required (header X-Victus-Token)"})
         try:
             body = self._read_json()
         except Exception:
@@ -422,11 +468,16 @@ class Handler(BaseHTTPRequestHandler):
             return _json(self, 500, {"error": str(exc)})
 
 
-def serve(*, host: str = "0.0.0.0", port: int = 8787, db_path: str) -> None:
+def serve(*, host: str = "127.0.0.1", port: int = 8787, db_path: str) -> None:
     import os
     from .executor import now
     Handler.svc = VictusService(db_path, workspace_root=os.environ.get("VICTUS_WORKSPACE_ROOT") or os.getcwd())
     Handler.started_at = now()
     httpd = ThreadingHTTPServer((host, port), Handler)
     print(f"VICTUS server listening on http://{host}:{port}")
+    if not _is_loopback(host):
+        if _api_token():
+            print("VICTUS_API_TOKEN auth enabled for non-loopback bind.")
+        else:
+            print("WARNING: non-loopback bind WITHOUT VICTUS_API_TOKEN - anyone on the network can call this API. Set VICTUS_API_TOKEN before exposing Victus.")
     httpd.serve_forever()

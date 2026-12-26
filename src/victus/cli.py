@@ -281,7 +281,7 @@ def main(argv: list[str] | None = None) -> int:
     pc.set_defaults(func=cmd_credentials)
 
     ps = sub.add_parser("serve", help="start local HTTP server for checking")
-    ps.add_argument("--host", default="0.0.0.0")
+    ps.add_argument("--host", default="127.0.0.1", help="bind address (default loopback; non-loopback bind requires VICTUS_API_TOKEN)")
     ps.add_argument("--port", type=int, default=8787)
     ps.set_defaults(func=cmd_serve)
     pb = sub.add_parser("brain-setup", help="detect/setup local Ollama brain (model + config)")

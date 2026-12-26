@@ -14,6 +14,7 @@ Server commands user ki apni data/mcp_servers.json config se aate hain
 from __future__ import annotations
 
 import json
+import os
 import subprocess
 import threading
 import time
@@ -34,6 +35,7 @@ class McpStdioClient:
         self._proc: subprocess.Popen | None = None
         self._next_id = 1
         self._stderr_chunks: list[str] = []
+        self._read_buf: bytes = b""
 
     def __enter__(self) -> "McpStdioClient":
         self.start()
@@ -102,6 +104,52 @@ class McpStdioClient:
         self._proc.stdin.write(json.dumps(payload) + "\n")
         self._proc.stdin.flush()
 
+    def _readline_deadline(self, deadline: float) -> str:
+        """Read one newline-terminated line, raising TimeoutError at deadline.
+
+        Previously the deadline was checked only *before* a blocking
+        readline(), so a silent/hanging MCP server could block forever.
+        POSIX: select()+os.read() against the deadline. Other platforms:
+        a daemon reader thread enforces the same bound for the caller.
+        """
+        assert self._proc is not None and self._proc.stdout is not None
+        stream = self._proc.stdout
+        if os.name == "posix":
+            import select
+            fd = stream.fileno()
+            while True:
+                if b"\n" in self._read_buf:
+                    line, self._read_buf = self._read_buf.split(b"\n", 1)
+                    return line.decode("utf-8", errors="replace")
+                remaining = deadline - time.time()
+                if remaining <= 0:
+                    raise TimeoutError(f"MCP read timeout after {self.timeout}s")
+                ready, _, _ = select.select([fd], [], [], remaining)
+                if not ready:
+                    raise TimeoutError(f"MCP read timeout after {self.timeout}s")
+                chunk = os.read(fd, 65536)
+                if not chunk:
+                    if self._read_buf:
+                        line, self._read_buf = self._read_buf, b""
+                        return line.decode("utf-8", errors="replace")
+                    return ""
+                self._read_buf += chunk
+        import queue, threading
+        result_q: queue.Queue = queue.Queue(maxsize=1)
+        def _reader() -> None:
+            try:
+                result_q.put(stream.readline())
+            except Exception:
+                result_q.put("")
+        threading.Thread(target=_reader, daemon=True).start()
+        remaining = deadline - time.time()
+        if remaining <= 0:
+            raise TimeoutError(f"MCP read timeout after {self.timeout}s")
+        try:
+            return result_q.get(timeout=remaining)
+        except queue.Empty:
+            raise TimeoutError(f"MCP read timeout after {self.timeout}s") from None
+
     def _request(self, method: str, params: dict[str, Any]) -> dict[str, Any]:
         rid = self._next_id
         self._next_id += 1
@@ -111,7 +159,7 @@ class McpStdioClient:
         while True:
             if time.time() > deadline:
                 raise TimeoutError(f"MCP '{method}' timeout ({self.timeout}s)")
-            line = self._proc.stdout.readline()
+            line = self._readline_deadline(deadline)
             if not line:
                 err = "".join(self._stderr_chunks)[-300:]
                 raise RuntimeError(f"MCP server band ho gaya. stderr: {err}")

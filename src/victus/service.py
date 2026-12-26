@@ -321,10 +321,16 @@ class VictusService:
 
     def save_brain_config(self, patch: dict[str, Any]) -> dict[str, Any]:
         cur = self.load_brain_config()
-        allowed = {"enabled", "provider", "base_url", "model", "chat_model", "planner_model", "api_key_env", "api_key", "timeout_s"}
+        allowed = {"enabled", "provider", "base_url", "model", "chat_model", "planner_model", "api_key_env", "timeout_s"}
         for k, v in (patch or {}).items():
             if k in allowed:
                 cur[k] = v
+        # Never persist API keys to disk (audit H3): a key passed here stays
+        # in memory for this process only; use env vars for persistence.
+        # Legacy plaintext keys already on disk are scrubbed on every save.
+        if patch and str(patch.get("api_key") or "").strip():
+            self._ephemeral_api_key = str(patch["api_key"]).strip()
+        cur.pop("api_key", None)
         # normalize
         if "enabled" in cur:
             cur["enabled"] = bool(cur["enabled"])
@@ -333,7 +339,7 @@ class VictusService:
                 cur["timeout_s"] = max(5, min(300, int(cur["timeout_s"])))
             except Exception:
                 cur["timeout_s"] = 60
-        for k in ("provider","base_url","model","chat_model","planner_model","api_key_env","api_key"):
+        for k in ("provider","base_url","model","chat_model","planner_model","api_key_env"):
             if k in cur and cur[k] is not None:
                 cur[k] = str(cur[k]).strip()
         path = self._brain_config_path()
@@ -392,6 +398,7 @@ class VictusService:
             "offline_capable": True,
             "model_required": False,
             "runtime_config": {k:v for k,v in runtime.items() if k != "api_key"},
+            "api_key_source": ("env" if os.environ.get("VICTUS_LLM_API_KEY") else "memory" if str(getattr(self, "_ephemeral_api_key", "") or "") else "legacy_file" if str(runtime.get("api_key") or "") else "none"),
         }
 
     def test_brain(self, prompt: str = "Reply with exactly: VICTUS_OK") -> dict[str, Any]:
@@ -691,7 +698,7 @@ class VictusService:
         picked = planner_model if purpose == "planner" else (chat_model if purpose == "chat" else default_model)
         model_id = env_model or picked
         api_key_env = str(runtime.get("api_key_env") or planner_cfg.get("api_key_env", "") or "")
-        api_key = env_api_key or str(runtime.get("api_key") or "") or (os.environ.get(api_key_env, "") if api_key_env else "")
+        api_key = env_api_key or str(getattr(self, "_ephemeral_api_key", "") or "") or (os.environ.get(api_key_env, "") if api_key_env else "") or str(runtime.get("api_key") or "")
         timeout_s = float(runtime.get("timeout_s") or planner_cfg.get("timeout_s", 60))
 
         # Backward-compatible fallback: pick a planning model name from catalogue
@@ -2557,7 +2564,13 @@ f"World brain knowledge: {self._knowledge_context(msg)[:600]}\n"
             "failure_context": ctx,
         }
 
-    def approve_and_continue(self, task_id: str, step_id: str, *, device_id: str = "cli", expires_at: str = "2099-01-01T00:00:00Z", limit: int = 5) -> dict[str, Any]:
+    @staticmethod
+    def _lease_expiry(minutes: int = 15) -> str:
+        """Default approval-lease expiry: short-lived (audit H4, was year 2099)."""
+        from datetime import datetime, timedelta, timezone
+        return (datetime.now(timezone.utc) + timedelta(minutes=minutes)).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+    def approve_and_continue(self, task_id: str, step_id: str, *, device_id: str = "cli", expires_at: str | None = None, limit: int = 5) -> dict[str, Any]:
         approved = self.approve(task_id, step_id, device_id=device_id, expires_at=expires_at)
         out: dict[str, Any] = {"approved": approved, "task_id": task_id, "step_id": step_id}
         # If lease/approval itself failed (no lease issued), stop.
@@ -2628,7 +2641,9 @@ f"World brain knowledge: {self._knowledge_context(msg)[:600]}\n"
         }
         return out
 
-    def approve(self, task_id: str, step_id: str, *, device_id: str = "cli", expires_at: str = "2099-01-01T00:00:00Z") -> dict[str, Any]:
+    def approve(self, task_id: str, step_id: str, *, device_id: str = "cli", expires_at: str | None = None) -> dict[str, Any]:
+        if expires_at is None:
+            expires_at = self._lease_expiry()
         store = self.store()
         st = tasks.fold(task_id, store.read(task_id=task_id))
         step = next((s for s in st.steps if s.id == step_id), None)

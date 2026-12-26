@@ -4,6 +4,13 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>Victus</title>
+<script>
+try{var _qt=new URLSearchParams(location.search).get('victus_token');if(_qt)localStorage.setItem('victus_token',_qt);}catch(e){}
+var _origFetch=window.fetch;
+window.fetch=function(u,o){o=o||{};var tk=null;try{tk=localStorage.getItem('victus_token');}catch(e){}
+if(tk){try{var h=new Headers(o.headers||{});h.set('X-Victus-Token',tk);o.headers=h;}catch(e){}}
+return _origFetch(u,o);};
+</script>
 <style>
   :root{
     --bg:#05070f; --panel:rgba(15,26,48,.55); --line:rgba(125,211,252,.16);
