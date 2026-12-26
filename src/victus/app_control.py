@@ -24,6 +24,7 @@ ALLOWED_ACTIONS = {
     "open_app", "focus_window", "type_text", "hotkey", "list_windows",
     "open_url", "screen_info", "screenshot", "active_window",
     "click", "double_click", "right_click", "move_mouse", "scroll",
+    "lock_pc", "clipboard_read",
 }
 ALLOWED_APPS = {
     "notepad": "notepad.exe",
@@ -140,10 +141,42 @@ def _unsupported(action: str, args: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+def _clipboard_read() -> dict[str, Any]:
+    """Clipboard padho (sirf jab user maange). Cross-platform best-effort."""
+    plat = platform.system()
+    try:
+        if plat == "Windows":
+            r = subprocess.run(
+                ["powershell", "-NoProfile", "-Command", "Get-Clipboard"],
+                capture_output=True, text=True, timeout=10,
+            )
+            return {"ok": r.returncode == 0, "action": "clipboard_read", "supported": True,
+                    "platform": plat, "text": (r.stdout or "")[:4000]}
+        if plat == "Darwin":
+            r = subprocess.run(["pbpaste"], capture_output=True, text=True, timeout=10)
+            return {"ok": r.returncode == 0, "action": "clipboard_read", "supported": True,
+                    "platform": plat, "text": (r.stdout or "")[:4000]}
+        for cmd in (["xclip", "-o", "-selection", "clipboard"],
+                    ["xsel", "--clipboard", "--output"],
+                    ["wl-paste"]):
+            if shutil.which(cmd[0]):
+                r = subprocess.run(cmd, capture_output=True, text=True, timeout=10)
+                return {"ok": r.returncode == 0, "action": "clipboard_read", "supported": True,
+                        "platform": plat, "text": (r.stdout or "")[:4000]}
+        return {"ok": False, "action": "clipboard_read", "supported": False, "platform": plat,
+                "error": "Linux par clipboard tool (xclip/xsel/wl-clipboard) installed nahi hai"}
+    except Exception as e:  # noqa: BLE001
+        return {"ok": False, "action": "clipboard_read", "supported": True,
+                "platform": plat, "error": str(e)}
+
+
 def perform_action(action: str, args: dict[str, Any] | None = None) -> dict[str, Any]:
     spec = validate_action(action, args)
     action = spec["action"]
     args = spec["args"]
+
+    if action == "clipboard_read":
+        return _clipboard_read()
 
     if not _is_windows():
         return _unsupported(action, args)
@@ -151,6 +184,10 @@ def perform_action(action: str, args: dict[str, Any] | None = None) -> dict[str,
     if action == "list_windows":
         script = "Get-Process | Where-Object {$_.MainWindowTitle} | Select-Object -First 40 Id,ProcessName,MainWindowTitle | ConvertTo-Json -Compress"
         r = _run_powershell(script); r.update({"action": action, "supported": True, "platform": "Windows"}); return r
+
+    if action == "lock_pc":
+        r = _run_powershell("rundll32.exe user32.dll,LockWorkStation; 'locked'")
+        r.update({"action": action, "supported": True, "platform": "Windows"}); return r
 
     if action == "active_window":
         script = r"""

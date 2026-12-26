@@ -370,6 +370,9 @@
       <button type="button" class="round-btn" id="micBtn" onclick="toggleMic()" title="Mic — bolo, Victus clean karke likhega" aria-label="Voice input">
         <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"></path><path d="M19 10v2a7 7 0 0 1-14 0v-2"></path><line x1="12" y1="19" x2="12" y2="23"></line><line x1="8" y1="23" x2="16" y2="23"></line></svg>
       </button>
+      <button type="button" class="round-btn" id="wakeBtn" onclick="toggleWake()" title="Wake Victus — 'Victus' bologe to chat khulega" aria-label="Wake word listening">
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v7"></path><path d="M8.5 6v3.5a3.5 3.5 0 0 0 7 0V6"></path><path d="M5 10.5a7 7 0 0 0 14 0"></path><line x1="12" y1="17.5" x2="12" y2="20.5"></line><line x1="8.5" y1="21" x2="15.5" y2="21"></line></svg>
+      </button>
       <input id="instruction" type="text" placeholder="Victus se baat karo... (seedha kaam: plan &lt;kaam&gt;)" autocomplete="off" />
       <button type="button" class="round-btn send" id="sendBtn" onclick="sendCurrent()" title="Send" aria-label="Send">
         <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="22" y1="2" x2="11" y2="13"></line><polygon points="22 2 15 22 11 13 2 9 22 2"></polygon></svg>
@@ -804,6 +807,68 @@ function toggleMic() {
     appendMsg('assistant', 'Mic shuru nahi hua (' + e.message + '). Ek baar phir try karo, ya type karke bhejo.');
     setOrb('ready', 'Ready');
   }
+}
+
+let wakeRec = null;
+let wakeOn = false;
+const WAKE_WORDS = ['victus', 'victas', 'viktus'];
+function stopWake() {
+  wakeOn = false;
+  const wb = $('wakeBtn');
+  if (wb) wb.classList.remove('listening');
+  if (wakeRec) { try { wakeRec.stop(); } catch (e) {} }
+}
+function toggleWake() {
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!SR) {
+    appendMsg('assistant', 'Is browser me wake-word (lagatar sunna) support nahi hai. Mic button se bolo, ya type karke bhejo.');
+    return;
+  }
+  if (wakeOn) {
+    stopWake();
+    appendMsg('assistant', 'Wake-word band kar diya. Fir se "Victus" sunne ke liye Wake button dabao.');
+    return;
+  }
+  if (!wakeRec) {
+    wakeRec = new SR();
+    wakeRec.lang = 'en-IN';
+    wakeRec.continuous = true;
+    wakeRec.interimResults = true;
+    wakeRec.maxAlternatives = 1;
+    wakeRec.onresult = (e) => {
+      let heard = '';
+      for (let i = e.resultIndex; i < e.results.length; i++) {
+        const r = e.results[i];
+        heard += (r[0] && r[0].transcript ? r[0].transcript : '') + ' ';
+      }
+      const low = heard.toLowerCase();
+      for (const w of WAKE_WORDS) {
+        const idx = low.indexOf(w);
+        if (idx >= 0) {
+          const rest = heard.slice(idx + w.length).replace(/^[\s,.:-]+/, '').trim();
+          stopWake();
+          openChat();
+          appendMsg('assistant', 'Main yahin hoon. Batao, kya karna hai?');
+          speak('Main yahin hoon. Batao, kya karna hai?');
+          if (rest) { $('instruction').value = rest; sendCurrent(); }
+          else { try { $('instruction').focus(); } catch (err) {} }
+          return;
+        }
+      }
+    };
+    wakeRec.onerror = (e) => {
+      if (e.error === 'not-allowed') {
+        stopWake();
+        appendMsg('assistant', 'Wake-word ke liye mic permission chahiye. Browser me is page ke liye microphone ALLOW karo, phir Wake button dabao.');
+      }
+    };
+    wakeRec.onend = () => { if (wakeOn) { try { wakeRec.start(); } catch (err) {} } };
+  }
+  wakeOn = true;
+  $('wakeBtn').classList.add('listening');
+  appendMsg('assistant', 'Wake-word ON hai — bas "Victus" bolo, main chat khol dunga. Band karne ke liye Wake button dobara dabao.');
+  try { wakeRec.start(); }
+  catch (e) { wakeOn = false; $('wakeBtn').classList.remove('listening'); }
 }
 
 function newChat() {

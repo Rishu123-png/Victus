@@ -8,7 +8,7 @@ import re
 from dataclasses import dataclass
 from typing import Any, Mapping
 
-from . import agents, app_control, commands, planner, reminders, skills, system_info, tasks, voice, webtools, workspace
+from . import agents, app_control, commands, mcp, planner, reminders, skills, system_info, tasks, voice, webtools, workspace
 from .approval import MemoryLeaseLedger, SQLiteLeaseLedger, make_lease
 from .config import find_config, load_config
 from .events import EventStore, open_db
@@ -24,6 +24,17 @@ def _probe_ollama_tags(url: str) -> dict[str, Any]:
     import urllib.request
     with urllib.request.urlopen(url, timeout=2.5) as resp:
         return json.loads(resp.read().decode("utf-8", errors="replace"))
+
+
+def _load_mcp_configs(db_path: str) -> list[dict[str, Any]]:
+    path = os.path.join(os.path.dirname(db_path) or ".", "mcp_servers.json")
+    try:
+        with open(path, encoding="utf-8") as fh:
+            data = json.load(fh)
+        items = data.get("servers") if isinstance(data, dict) else data
+        return [s for s in (items or []) if isinstance(s, dict) and s.get("command")]
+    except Exception:
+        return []
 
 
 def demo_caps() -> list[Capability]:
@@ -45,6 +56,7 @@ def demo_caps() -> list[Capability]:
         Capability("system.info", Effect.PURE, frozenset({Channel.TEXT, Channel.REMOTE, Channel.VOICE}), resources=("system:",)),
         Capability("reminder.list", Effect.PURE, frozenset({Channel.TEXT, Channel.REMOTE}), resources=("reminder:",)),
         Capability("reminder.set", Effect.REVERSIBLE, frozenset({Channel.TEXT, Channel.REMOTE}), resources=("reminder:",)),
+        Capability("mcp.call", Effect.IRREVERSIBLE, frozenset({Channel.TEXT, Channel.REMOTE}), resources=("mcp:",)),
     ]
 
 
@@ -163,6 +175,21 @@ def build_executor(store: EventStore, *, db_path: str, grants: tuple[Grant, ...]
                 rs = reminders.ReminderStore(os.path.join(os.path.dirname(db_path) or ".", "reminders.json"))
                 return {"ok": True, "reminders": rs.list_pending()}
             ex.register(cap, _remind_list)
+        elif cap.name == "mcp.call":
+            def _mcp_call(step: tasks.Step) -> Mapping[str, Any]:
+                server_name = str(step.input.get("server", ""))
+                tool = str(step.input.get("tool", ""))
+                arguments = step.input.get("arguments") or {}
+                for cfg in _load_mcp_configs(db_path):
+                    if str(cfg.get("name") or "") == server_name:
+                        with mcp.McpStdioClient(
+                            list(cfg.get("command") or []),
+                            cwd=str(cfg.get("cwd") or root),
+                        ) as client:
+                            result = client.call_tool(tool, dict(arguments or {}))
+                        return {"ok": True, "server": server_name, "tool": tool, "result": result}
+                return {"ok": False, "error": f"MCP server '{server_name}' configured nahi hai (data/mcp_servers.json dekho)"}
+            ex.register(cap, _mcp_call)
         else:
             ex.register(cap, _ok(cap.name))
     return ex
@@ -411,7 +438,7 @@ class VictusService:
             elif name == "voice":
                 notes.append("Offline clean/edit/route + macros + vocabulary chalta hai. Brain ON hone par LLM polish aur behtar hota hai.")
             elif name == "app":
-                notes.append("PC care (system.info), reminders, open/focus/type/screenshot/hotkey aur WhatsApp draft (approval-gated, kabhi auto-send nahi).")
+                notes.append("PC care (system.info), reminders, morning brief, lock PC + clipboard padhna, open/focus/type/screenshot/hotkey aur WhatsApp draft (approval-gated, kabhi auto-send nahi). MCP tool calls (mcp.call) bhi yahin se approval ke saath hote hain.")
                 if not is_win:
                     status = "partial"
                     pending.append(
@@ -462,6 +489,73 @@ class VictusService:
     def cancel_reminder(self, rid: str) -> dict[str, Any]:
         ok = self._reminder_store().cancel(str(rid or ""))
         return {"ok": True, "cancelled": ok}
+
+    def morning_brief(self) -> dict[str, Any]:
+        """OpenUltron 'Your day' jaisa brief: date/time + reminders + PC + headlines."""
+        from datetime import datetime
+
+        now_dt = datetime.now()
+        brief: dict[str, Any] = {
+            "date": now_dt.strftime("%A, %d %B %Y"),
+            "time": now_dt.strftime("%I:%M %p"),
+            "reminders": [],
+            "news": [],
+        }
+        lines = [f"Good morning boss! Aaj {brief['date']} hai, time {brief['time']}."]
+        try:
+            pending = self._reminder_store().list_pending()
+        except Exception:
+            pending = []
+        brief["reminders"] = pending
+        if pending:
+            lines.append(f"Tumhare {len(pending)} pending reminders hain:")
+            for r in pending[:5]:
+                lines.append(f"- {r.get('due_at')} — {r.get('text')}")
+        else:
+            lines.append("Koi pending reminder nahi hai.")
+        try:
+            info = system_info.gather_system_info(self.workspace_root)
+            brief["system_summary"] = info.get("summary")
+            if info.get("summary"):
+                lines.append("")
+                lines.append(info["summary"])
+        except Exception:
+            pass
+        try:
+            res = webtools.search_web("today top news headlines", max_results=3, timeout=8)
+            items = res.get("results") or []
+            brief["news"] = [
+                {"title": r.get("title"), "url": r.get("url")}
+                for r in items[:3]
+                if isinstance(r, dict) and len(str(r.get("title") or "").strip()) >= 8
+            ]
+            if brief["news"]:
+                lines.append("")
+                lines.append("Aaj ki headlines:")
+                for r in brief["news"]:
+                    lines.append(f"- {r.get('title')}")
+        except Exception:
+            brief["news"] = []
+        return {"reply": "\n".join(lines), "mode": "morning_brief", "brief": brief}
+
+    def mcp_server_configs(self) -> list[dict[str, Any]]:
+        return _load_mcp_configs(self.db_path)
+
+    def mcp_list_tools(self) -> dict[str, Any]:
+        """Configured MCP servers ke tools list karo (read-only, spawn karke)."""
+        out: list[dict[str, Any]] = []
+        for cfg in self.mcp_server_configs():
+            name = str(cfg.get("name") or "server")
+            try:
+                with mcp.McpStdioClient(
+                    list(cfg.get("command") or []),
+                    cwd=str(cfg.get("cwd") or self.workspace_root or "."),
+                ) as client:
+                    tools = client.list_tools()
+                out.append({"name": name, "ok": True, "tools": tools})
+            except Exception as e:  # noqa: BLE001
+                out.append({"name": name, "ok": False, "error": str(e)[:300], "tools": []})
+        return {"ok": True, "servers": out}
 
     def build_gateway(self, purpose: str = "planner") -> tuple[Gateway | None, str | None]:
         cfg = self._load_config()
@@ -894,6 +988,71 @@ class VictusService:
                 reply = f"Theek hai boss, {when} me yaad dila dunga: {clean}."
                 self.remember("chat_assistant", f"assistant: {reply[:1000]}", source="chat", task_id=task_id)
                 return {"reply": reply, "mode": "reminder", "reminder": r}
+            except Exception:
+                pass
+
+        # 0a2) Morning brief (OpenUltron "Your day")
+        if any(p in lower for p in ("morning brief", "good morning", "aaj ka plan", "aaj kya hai", "din ki shuruaat", "aaj ka din batao")):
+            try:
+                b = self.morning_brief()
+                self.remember("chat_assistant", f"assistant: {b['reply'][:1000]}", source="chat", task_id=task_id)
+                return b
+            except Exception:
+                pass
+
+        # 0a3) Yaad rakho / remember that (memory commands)
+        _rp = next((p for p in ("yaad rakho ki", "yaad rakho", "remember that", "remember this") if p in lower), None)
+        if _rp:
+            fact = msg[lower.find(_rp) + len(_rp):].strip(" :,-")
+            if fact:
+                try:
+                    self.remember("user_fact", f"fact: {fact[:500]}", source="chat", task_id=task_id)
+                    reply = f"Yaad rakh liya: {fact}"
+                    self.remember("chat_assistant", f"assistant: {reply[:1000]}", source="chat", task_id=task_id)
+                    return {"reply": reply, "mode": "remember", "fact": fact}
+                except Exception:
+                    pass
+
+        # 0a4) Recall: maine kya bataya tha?
+        if any(p in lower for p in ("yaad hai", "tumhe yaad", "tumko yaad", "what did i tell you", "maine tumhe kya bola", "maine kya bola tha")):
+            try:
+                hits = self.recent_memory(msg, limit=8)
+                facts = [m for m in hits if str(m.get("kind") or "") == "user_fact"]
+                if not facts:
+                    latest = self.recent_memory("", limit=10)
+                    facts = [m for m in latest if str(m.get("kind") or "") == "user_fact"]
+                if facts:
+                    lines = ["Haan boss, tumne ye bataya tha:"]
+                    for m in facts[:4]:
+                        txt = str(m.get("text") or "")
+                        if txt.startswith("fact:"):
+                            txt = txt[5:].strip()
+                        lines.append("- " + txt[:200])
+                    reply = "\n".join(lines)
+                else:
+                    reply = "Abhi mujhe tumhari batayi koi khaas baat yaad nahi hai. 'Yaad rakho ki ...' bolke bata do, main save kar dunga."
+                self.remember("chat_assistant", f"assistant: {reply[:1000]}", source="chat", task_id=task_id)
+                return {"reply": reply, "mode": "recall", "facts": facts}
+            except Exception:
+                pass
+
+        # 0a5) MCP tools list (read-only)
+        if "mcp" in lower and any(w in lower for w in ("tools", "list", "dikhao", "server")):
+            try:
+                data = self.mcp_list_tools()
+                if not data["servers"]:
+                    reply = "Abhi koi MCP server configured nahi hai. data/mcp_servers.json me server add karo (format docs me hai), phir 'mcp tools dikhao' bolna."
+                else:
+                    lines = ["MCP servers aur unke tools:"]
+                    for s in data["servers"]:
+                        if s.get("ok"):
+                            names = ", ".join(str(t.get("name")) for t in (s.get("tools") or []) if isinstance(t, dict))
+                            lines.append(f"- {s.get('name')}: {names or '(koi tool nahi)'}")
+                        else:
+                            lines.append(f"- {s.get('name')}: ERROR ({s.get('error')})")
+                    reply = "\n".join(lines)
+                self.remember("chat_assistant", f"assistant: {reply[:1000]}", source="chat", task_id=task_id)
+                return {"reply": reply, "mode": "mcp_tools", "mcp": data}
             except Exception:
                 pass
 

@@ -72,6 +72,12 @@ SKILLS: dict[str, Skill] = {
         keywords=("remind", "reminder", "timer", "alarm", "yaad dila"),
         allowed_capabilities=("reminder.set", "reminder.list"),
     ),
+    "mcp_tools": Skill(
+        name="mcp_tools",
+        description="MCP tools: bahar ke MCP servers (data/mcp_servers.json) ke tools use karo — har call approval-gated (isair/jarvis-style).",
+        keywords=("mcp", "mcp tools", "mcp server"),
+        allowed_capabilities=("mcp.call",),
+    ),
 }
 
 

@@ -76,3 +76,25 @@ Koi bhi repo/skill file Victus ke andar drop-in ho sakti hai:
 
 ⚠️ Plugin files Python code hain — sirf trusted repos/folders se load karo.
 Yahi rule hai jo actual repo install karne par bhi lagega.
+
+## Aur advanced features (OpenUltron / Jarvis repos se)
+
+Victus me ab yeh bhi installed hai:
+
+- **Wake-word**: dashboard chat me **Wake button** dabao, phir "Victus" bolo —
+  chat khulegi, greeting bolegi, aur tumhari baat seedha send ho jayegi
+  (browser SpeechRecognition, `en-IN`). Band karne ke liye button dobara dabao.
+- **Morning brief**: chat me `morning brief` / `good morning` bolo — date/time,
+  pending reminders, PC status aur aaj ki headlines ek saath.
+- **Yaad rakho / recall**: `yaad rakho ki meri favourite chai adrak wali hai`
+  bolke save karo; `yaad hai maine kya bola tha?` bolke wapas suno.
+- **Lock PC + clipboard**: `lock my pc` (Windows, approval-gated) aur
+  `clipboard me kya hai?` (tumne jo copy kiya hai, Victus padhke batayega).
+- **MCP tools**: `data/mcp_servers.json` me servers add karo:
+
+  ```json
+  {"servers": [{"name": "files", "command": ["python3", "path/to/mcp_server.py"]}]}
+  ```
+
+  Chat me `mcp tools dikhao` bolo to list aayegi. Tool call `mcp.call`
+  capability se hota hai — har call par approval (external tool = hamesha poochh ke).

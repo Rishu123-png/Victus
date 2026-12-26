@@ -41,6 +41,7 @@ AGENTS: dict[str, AgentSpec] = {
             "system.info",
             "reminder.set",
             "reminder.list",
+            "mcp.call",
         ),
     ),
     "app": AgentSpec(
@@ -137,6 +138,8 @@ def route_instruction(instruction: str) -> AgentSpec:
 
     # PC care + reminders (OpenUltron-style instant commands)
     if any(p in lower for p in ("system status", "pc status", "laptop status", "system info", "battery batao", "ram kitna", "kitna ram", "storage batao", "disk batao", "cpu batao", "uptime batao")):
+        return AGENTS["app"]
+    if "clipboard" in lower or lower.startswith(("lock my", "lock pc", "pc lock", "laptop lock")):
         return AGENTS["app"]
     if "remind" in lower or "yaad dila" in lower or "yaad karna" in lower:
         return AGENTS["boss"]

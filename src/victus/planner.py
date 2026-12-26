@@ -29,6 +29,7 @@ ALLOWED_CAPABILITIES = {
     "system.info",
     "reminder.set",
     "reminder.list",
+    "mcp.call",
 }
 
 
@@ -99,6 +100,10 @@ def rule_plan(instruction: str, *, allowed_capabilities: set[str] | None = None)
         steps = [{"id": "s1", "capability": "app.action", "resource": "app:screen", "input": {"action": "screenshot", "args": {}}}]
     elif lower in {"screen info", "screen size"} and _can("app.action"):
         steps = [{"id": "s1", "capability": "app.action", "resource": "app:screen", "input": {"action": "screen_info", "args": {}}}]
+    elif lower in {"lock my pc", "lock pc", "lock my laptop", "pc lock karo", "laptop lock karo", "lock karo", "pc lock kar do"} and _can("app.action"):
+        steps = [{"id": "s1", "capability": "app.action", "resource": "app:desktop", "input": {"action": "lock_pc", "args": {}}}]
+    elif "clipboard" in lower and _can("app.action"):
+        steps = [{"id": "s1", "capability": "app.action", "resource": "app:desktop", "input": {"action": "clipboard_read", "args": {}}}]
     elif any(p in lower for p in ("system status", "pc status", "laptop status", "system info", "battery batao", "kitna ram", "ram kitna", "storage batao", "disk batao", "cpu batao")) and _can("system.info"):
         steps = [{"id": "s1", "capability": "system.info", "resource": "system:info", "input": {}}]
     elif any(p in lower for p in ("my reminders", "list reminders", "pending reminders")) and _can("reminder.list"):

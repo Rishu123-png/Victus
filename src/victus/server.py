@@ -179,6 +179,8 @@ class Handler(BaseHTTPRequestHandler):
                 return _json(self, 200, self.svc.agents_status())
             if parsed.path == "/reminders":
                 return _json(self, 200, self.svc.list_reminders())
+            if parsed.path == "/mcp/tools":
+                return _json(self, 200, self.svc.mcp_list_tools())
             if parsed.path in ("/brain", "/brain/config"):
                 return _json(self, 200, self.svc.brain_status())
             if len(parts) == 2 and parts[0] == "tasks":
