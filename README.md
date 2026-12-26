@@ -29,6 +29,7 @@ server.
 | IPC contract (desktop/PWA/CLI) | `src/victus/protocol.py` | done |
 | Diagnostics | `src/victus/doctor.py` | done |
 | CLI client + acceptance harness | `src/victus/cli.py` | done |
+| Voice Dictation Agent (cleanup, vocabulary, edit mode, routing, macros) | `src/victus/voice.py` | done |
 
 Next: Phase 1 (real instruction flow), then the Axonix vertical slice.
 
@@ -84,6 +85,7 @@ export PYTHONPATH=src                       # Windows: $env:PYTHONPATH="src"
 | [`docs/adr/0004-headless-core-ipc.md`](docs/adr/0004-headless-core-ipc.md) | Contract-first clients |
 | [`docs/adr/0005-ai-gateway.md`](docs/adr/0005-ai-gateway.md) | Routing by requirement; model IDs as data |
 | [`docs/adr/0006-mobile-cache-outbox.md`](docs/adr/0006-mobile-cache-outbox.md) | The phone is a cache and an outbox, not a replica |
+| [`docs/voice-dictation-agent.md`](docs/voice-dictation-agent.md) | Voice agent: features, privacy, API, config |
 
 ## Definition of done
 

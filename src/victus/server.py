@@ -73,6 +73,18 @@ class Handler(BaseHTTPRequestHandler):
                     mem_count = int(row[0]) if row else 0
                 except Exception:
                     mem_count = 0
+                brain = {}
+                try:
+                    bs = self.svc.brain_status()
+                    brain = {
+                        "enabled": bs.get("enabled"),
+                        "gateway_ready": bs.get("gateway_ready"),
+                        "model": bs.get("model"),
+                        "provider": bs.get("provider"),
+                        "planner_mode": bs.get("planner_mode"),
+                    }
+                except Exception:
+                    brain = {}
                 return _json(self, 200, {
                     "ok": True,
                     "service": "victus",
@@ -84,10 +96,16 @@ class Handler(BaseHTTPRequestHandler):
                     "tasks_total": len(tasks),
                     "tasks_active": len(active),
                     "memory_observations": mem_count,
+                    "brain": brain,
                     "capabilities": [
                         "chat_discuss", "plan_execute", "workspace_read_write_patch",
                         "command_run_allowlisted", "web_research_fetch", "memory_profile",
-                        "approval_lease", "kill_switch", "audit_log", "repair_rerun"
+                        "approval_lease", "kill_switch", "audit_log", "repair_rerun",
+                        "self_heal", "orchestrate", "approve_continue",
+                        "app_control", "screen_control", "whatsapp_draft", "online_search",
+                        "multi_task_queue", "defensive_security_scan", "education_support", "software_engineering",
+                        "voice_dictation_agent", "voice_cleanup", "voice_edit_mode",
+                        "custom_vocabulary", "voice_routing_macros"
                     ],
                 })
             if parsed.path == "/doctor":
@@ -97,6 +115,14 @@ class Handler(BaseHTTPRequestHandler):
                 return _json(self, 200, {"tasks": self.svc.list_tasks()})
             if parsed.path == "/agents":
                 return _json(self, 200, {"agents": agents_mod.list_agents()})
+            if parsed.path == "/voice":
+                return _json(self, 200, {"ok": True, "agent": "voice", "config": self.svc.voice_config()})
+            if parsed.path == "/voice/config":
+                return _json(self, 200, self.svc.voice_config())
+            if parsed.path == "/voice/history":
+                q = parse_qs(parsed.query)
+                limit = int((q.get("limit") or ["20"])[0])
+                return _json(self, 200, {"ok": True, "history": self.svc.list_voice_history(limit=limit)})
             if parsed.path == "/memory":
                 q = (parse_qs(parsed.query).get("q") or [""])[0]
                 return _json(self, 200, {"items": self.svc.recent_memory(q, limit=12)})
@@ -137,21 +163,8 @@ class Handler(BaseHTTPRequestHandler):
             if parsed.path == "/kill_status":
                 from .runtime import is_killed
                 return _json(self, 200, {"killed": is_killed(self.svc.db_path)})
-            if parsed.path == "/brain":
-                gw, model = self.svc.build_gateway()
-                cfg = self.svc._load_config()
-                planner = dict(cfg.planner) if cfg and cfg.planner else {}
-                return _json(self, 200, {
-                    "planner_mode": "gateway" if gw is not None else "rule",
-                    "model": model,
-                    "gateway_ready": gw is not None,
-                    "config_loaded": cfg is not None,
-                    "workspace_root": str(self.svc.workspace_root or os.getcwd()),
-                    "provider": str(planner.get("provider", "openai_compatible")),
-                    "base_url": str(planner.get("base_url", "")),
-                    "llm_enabled": bool(planner.get("enabled", False)),
-                    "local_first": str(planner.get("provider", "openai_compatible")) != "groq",
-                })
+            if parsed.path in ("/brain", "/brain/config"):
+                return _json(self, 200, self.svc.brain_status())
             if len(parts) == 2 and parts[0] == "tasks":
                 st = self.svc.task_state(parts[1])
                 store = self.svc.store()
@@ -191,6 +204,11 @@ class Handler(BaseHTTPRequestHandler):
         try:
             if parsed.path == "/plan":
                 return _json(self, 200, self.svc.make_plan(str(body.get("instruction", ""))))
+            if parsed.path == "/plan_many":
+                instructions = body.get("instructions") or []
+                if isinstance(instructions, str):
+                    instructions = [x.strip() for x in instructions.splitlines() if x.strip()]
+                return _json(self, 200, self.svc.make_plans(list(instructions)))
             if parsed.path == "/write_plan":
                 p = str(body.get("path", "")).strip()
                 content = str(body.get("content", ""))
@@ -214,6 +232,49 @@ class Handler(BaseHTTPRequestHandler):
                 store.append(id=new_id("ev"), type="plan.proposed", at=now(), actor="planner", task_id=task_id,
                              payload={"steps": steps, "source": "ui", "model": None, "agent": agent.name})
                 return _json(self, 200, {"task_id": task_id, "instruction": instruction, "steps": steps, "source": "ui", "model": None, "agent": {"name": agent.name, "title": agent.title}})
+            if parsed.path == "/app_action_plan":
+                from .executor import new_id, now
+                from . import agents as _agents, app_control as _app_control, planner as _planner
+                action = str(body.get("action") or "")
+                args = body.get("args") if isinstance(body.get("args"), dict) else {}
+                spec = _app_control.validate_action(action, args)
+                instruction = f"app {spec['action']} {json.dumps(spec['args'], ensure_ascii=False)}"
+                store = self.svc.store()
+                task_id = new_id("task")
+                agent = _agents.get_agent("app")
+                store.append(id=new_id("ev"), type="task.created", at=now(), actor="ui", task_id=task_id,
+                             payload={"instruction": instruction, "origin": "ui", "agent": agent.name})
+                steps = [{"id":"s1","capability":"app.action","resource":f"app:{spec['action']}","input":{"action":spec["action"],"args":spec["args"]},"depends_on":[],"idempotent":False}]
+                _planner.validate_plan({"steps": steps}, allowed_capabilities=set(agent.capabilities))
+                store.append(id=new_id("ev"), type="plan.proposed", at=now(), actor="planner", task_id=task_id,
+                             payload={"steps": steps, "source": "ui", "model": None, "agent": agent.name})
+                return _json(self, 200, {"task_id": task_id, "instruction": instruction, "steps": steps, "source": "ui", "model": None, "agent": {"name": agent.name, "title": agent.title}, "spec": spec})
+            if parsed.path == "/whatsapp_draft_plan":
+                from .executor import new_id, now
+                from . import agents as _agents, app_control as _app_control, planner as _planner
+                contact = str(body.get("contact") or body.get("title") or "WhatsApp").strip()[:200]
+                message = str(body.get("message") or body.get("text") or "")
+                if not message.strip():
+                    return _json(self, 400, {"error": "message is required"})
+                # Validate individual actions
+                _app_control.validate_action("open_app", {"app": "whatsapp"})
+                _app_control.validate_action("focus_window", {"title": contact})
+                _app_control.validate_action("type_text", {"title": contact, "text": message})
+                instruction = f"WhatsApp draft to {contact}: {message[:60]}"
+                store = self.svc.store()
+                task_id = new_id("task")
+                agent = _agents.get_agent("app")
+                store.append(id=new_id("ev"), type="task.created", at=now(), actor="ui", task_id=task_id,
+                             payload={"instruction": instruction, "origin": "ui", "agent": agent.name, "kind": "whatsapp_draft"})
+                steps = [
+                    {"id":"s1","capability":"app.action","resource":"app:whatsapp","input":{"action":"open_app","args":{"app":"whatsapp"}},"depends_on":[],"idempotent":False},
+                    {"id":"s2","capability":"app.action","resource":"app:desktop","input":{"action":"focus_window","args":{"title":contact}},"depends_on":["s1"],"idempotent":False},
+                    {"id":"s3","capability":"app.action","resource":"app:desktop","input":{"action":"type_text","args":{"title":contact,"text":message}},"depends_on":["s2"],"idempotent":False},
+                ]
+                _planner.validate_plan({"steps": steps}, allowed_capabilities=set(agent.capabilities))
+                store.append(id=new_id("ev"), type="plan.proposed", at=now(), actor="planner", task_id=task_id,
+                             payload={"steps": steps, "source": "ui", "model": None, "agent": agent.name, "kind": "whatsapp_draft"})
+                return _json(self, 200, {"task_id": task_id, "instruction": instruction, "steps": steps, "source": "ui", "model": None, "agent": {"name": agent.name, "title": agent.title}, "note": "Draft only. No auto-send. Each step requires approval."})
             if parsed.path == "/repair_plan":
                 extra = body.get("context") if isinstance(body.get("context"), dict) else None
                 return _json(self, 200, self.svc.make_repair_plan(str(body["task_id"]), extra=extra))
@@ -243,13 +304,61 @@ class Handler(BaseHTTPRequestHandler):
             if parsed.path == "/profile":
                 patch = body.get("profile") if isinstance(body.get("profile"), dict) else body
                 return _json(self, 200, {"profile": self.svc.update_profile(patch)})
+            if parsed.path in ("/brain/config", "/brain"):
+                patch = body.get("brain") if isinstance(body.get("brain"), dict) else body
+                if isinstance(patch, dict):
+                    self.svc.save_brain_config(patch)
+                return _json(self, 200, self.svc.brain_status())
+            if parsed.path == "/brain/test":
+                prompt = str(body.get("prompt") or "Reply with exactly: VICTUS_OK")
+                return _json(self, 200, self.svc.test_brain(prompt))
             if parsed.path == "/run":
                 return _json(self, 200, self.svc.run_next(str(body["task_id"])))
             if parsed.path == "/run_auto":
                 limit = int(body.get("limit", 5))
                 return _json(self, 200, self.svc.run_until_blocked(str(body["task_id"]), limit=limit))
+            if parsed.path == "/run_queue":
+                limit = int(body.get("limit", 10))
+                return _json(self, 200, self.svc.run_queue(limit=limit))
+            if parsed.path == "/security_scan":
+                return _json(self, 200, self.svc.security_scan())
+            if parsed.path == "/upgrade/propose":
+                return _json(self, 200, self.svc.propose_self_upgrade())
+            if parsed.path == "/lessons":
+                return _json(self, 200, {"lessons": self.svc.list_lessons(limit=int(body.get('limit', 20)))})
+            if parsed.path == "/voice/clean":
+                vocab = body.get("vocabulary")
+                return _json(self, 200, self.svc.voice_clean(
+                    str(body.get("text", "")),
+                    vocabulary=list(vocab) if isinstance(vocab, list) else None,
+                    preserve_exact=body.get("preserve_exact"),
+                    context=str(body.get("context", "")),
+                ))
+            if parsed.path == "/voice/edit":
+                vocab = body.get("vocabulary")
+                return _json(self, 200, self.svc.voice_edit(
+                    str(body.get("text", "")), str(body.get("instruction", "")),
+                    vocabulary=list(vocab) if isinstance(vocab, list) else None,
+                ))
+            if parsed.path == "/voice/route":
+                return _json(self, 200, self.svc.voice_route(str(body.get("text", ""))))
+            if parsed.path == "/voice/dictate":
+                vocab = body.get("vocabulary")
+                return _json(self, 200, self.svc.voice_dictate(
+                    str(body.get("text", "")),
+                    vocabulary=list(vocab) if isinstance(vocab, list) else None,
+                    preserve_exact=body.get("preserve_exact"),
+                    context=str(body.get("context", "")),
+                ))
+            if parsed.path == "/voice/config":
+                return _json(self, 200, self.svc.save_voice_config(body))
+            if parsed.path == "/voice/history/clear":
+                return _json(self, 200, self.svc.clear_voice_history())
             if parsed.path == "/approve":
                 return _json(self, 200, self.svc.approve(str(body["task_id"]), str(body["step_id"])))
+            if parsed.path == "/approve_and_continue":
+                limit = int(body.get("limit", 5))
+                return _json(self, 200, self.svc.approve_and_continue(str(body["task_id"]), str(body["step_id"]), limit=limit))
             if parsed.path == "/reject":
                 store = self.svc.store()
                 from .executor import new_id, now

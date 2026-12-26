@@ -34,6 +34,22 @@ AGENTS: dict[str, AgentSpec] = {
             "command.run",
             "media.render",
             "social.publish",
+            "app.action",
+            "voice.clean",
+            "voice.edit",
+            "voice.route",
+        ),
+    ),
+    "app": AgentSpec(
+        name="app",
+        title="App Control Agent",
+        description="Laptop/app automation: open/focus/type/hotkey in allowed desktop apps (approval-gated).",
+        capabilities=(
+            "app.action",
+            "workspace.list",
+            "workspace.read",
+            "workspace.search",
+            "research.summarise",
         ),
     ),
     "coding": AgentSpec(
@@ -61,6 +77,19 @@ AGENTS: dict[str, AgentSpec] = {
             "workspace.read",
             "workspace.search",
             "workspace.write",
+        ),
+    ),
+    "voice": AgentSpec(
+        name="voice",
+        title="Voice Dictation Agent",
+        description="Voice dictation (Notype-inspired): clean raw transcripts, custom vocabulary spelling, edit-mode rewrites, macros and spoken routing. Local-first; no audio stored.",
+        capabilities=(
+            "voice.clean",
+            "voice.edit",
+            "voice.route",
+            "research.fetch",
+            "research.summarise",
+            "app.action",
         ),
     ),
     "media": AgentSpec(
@@ -124,8 +153,25 @@ def route_instruction(instruction: str) -> AgentSpec:
         "render", "video", "reel", "thumbnail", "image", "post", "publish", "instagram",
         "youtube", "social", "caption", "script",
     )
+    app_keywords = (
+        "open whatsapp", "open chrome", "open vscode", "open vs code", "open notepad",
+        "open calculator", "open explorer", "open terminal", "open browser", "open app",
+        "open github", "open youtube", "open google", "open gmail", "open url",
+        "focus window", "type text", "type in", "hotkey", "press keys", "send message on whatsapp",
+        "whatsapp message", "desktop app", "window", "screenshot", "screen capture", "click", "scroll",
+        "mouse", "control screen", "open website", "open http", "open https",
+    )
 
-    score = {"coding": 0, "research": 0, "media": 0}
+    voice_keywords = (
+        "dictate", "dictation", "transcript", "transcribe", "voice note",
+        "speech to text", "speech-to-text", "clean this transcript",
+        "voice route", "make this shorter", "make this longer", "make it shorter",
+        "make it longer", "turn this into", "rewrite this", "press enter",
+    )
+    score = {"coding": 0, "research": 0, "media": 0, "app": 0, "voice": 0}
+    for k in voice_keywords:
+        if k in lower:
+            score["voice"] += 4
     for k in coding_keywords:
         if k in lower:
             score["coding"] += 2
@@ -135,6 +181,9 @@ def route_instruction(instruction: str) -> AgentSpec:
     for k in media_keywords:
         if k in lower:
             score["media"] += 2
+    for k in app_keywords:
+        if k in lower:
+            score["app"] += 3
 
     # Strong signals
     if lower.startswith("run "):
@@ -147,11 +196,27 @@ def route_instruction(instruction: str) -> AgentSpec:
     # Ambiguity: local "search <query>" (no web words) is coding/workspace
     if lower.startswith("search ") and not any(w in lower for w in ("web", "online", "internet", "news", "latest")):
         score["coding"] += 3
+    # strong app signals
+    if lower.startswith(("open ", "focus ", "type ", "press ")) and any(w in lower for w in ("whatsapp","chrome","vscode","vs code","notepad","calculator","explorer","terminal","window","app","browser","edge","github","youtube","google","gmail","http://","https://","website")):
+        score["app"] += 5
+    if lower.startswith("open ") and ("http://" in lower or "https://" in lower):
+        score["app"] += 8
+    if lower in {"screenshot","take screenshot","screen capture","screen info","screen size","list windows","active window"}:
+        score["app"] += 8
+    # strong voice signals
+    if lower.startswith(("dictate", "dictation", "voice clean", "clean transcript", "transcribe", "voice note", "voice route")):
+        score["voice"] += 8
+    if any(p in lower for p in ("make this shorter", "make this longer", "turn this into bullets", "make this formal", "make this friendlier")):
+        score["voice"] += 8
 
     best = max(score, key=lambda n: score[n])
     if score[best] == 0:
         return AGENTS["research"] if "?" in lower else AGENTS["coding"]
-    # tie-breaker
+    # tie-breakers
     if best == "research" and score["research"] == score["coding"]:
         return AGENTS["coding"]
+    if best == "coding" and score["coding"] == score["app"]:
+        # prefer app for explicit app commands
+        if lower.startswith(("open ", "focus ", "type ", "press ")):
+            return AGENTS["app"]
     return AGENTS[best]

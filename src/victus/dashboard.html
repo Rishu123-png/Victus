@@ -3,100 +3,230 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <meta name="theme-color" content="#070b16" />
+  <meta name="theme-color" content="#050b14" />
   <link rel="manifest" href="/manifest.webmanifest" />
   <title>Victus</title>
   <style>
-    :root {
-      --bg:#070b16; --text:#edf2ff; --muted:#9aa7c7; --line:rgba(140,170,255,0.16);
-      --panel:rgba(14,20,38,0.92); --good:#45d98f; --warn:#ffbf69; --bad:#ff6f7d;
-      --accent:#7c5cff; --cyan:#3fd7ff;
-    }
-    *{box-sizing:border-box} html,body{height:100%}
+    :root { --bg:#050b14; --text:#eaf4ff; --muted:#8fa6c6; --line:rgba(120,210,255,0.13); --good:#52e0a3; }
+    *{box-sizing:border-box}
+    html,body{min-height:100%}
     body{
-      margin:0;font-family:Inter,ui-sans-serif,system-ui,-apple-system,Segoe UI,Roboto,sans-serif;color:var(--text);
+      margin:0; color:var(--text);
+      font-family:Inter,ui-sans-serif,system-ui,-apple-system,Segoe UI,Roboto,sans-serif;
       background:
-        radial-gradient(900px 500px at 50% 45%, rgba(88,54,180,0.30) 0%, transparent 60%),
-        radial-gradient(700px 350px at 50% 52%, rgba(53,208,255,0.10) 0%, transparent 65%),
-        radial-gradient(1200px 700px at 50% 0%, #151a3a 0%, transparent 55%),
-        linear-gradient(180deg,#050812 0%,#090d19 100%);
-      overflow:hidden;
+        radial-gradient(900px 600px at 28% 45%, rgba(60,160,255,0.18) 0%, transparent 58%),
+        radial-gradient(700px 500px at 30% 50%, rgba(150,80,255,0.16) 0%, transparent 60%),
+        linear-gradient(180deg,#030811 0%, #07111d 45%, #040a13 100%);
+      overflow-x:hidden;
     }
-    .topbar{position:fixed;top:0;left:0;right:0;height:72px;display:flex;align-items:center;justify-content:space-between;padding:0 28px;z-index:20}
-    .brand{font-size:15px;font-weight:700;letter-spacing:.22em;color:#dfe7ff;display:flex;align-items:center;gap:10px}
-    .brand-dot{width:8px;height:8px;border-radius:50%;background:var(--good);box-shadow:0 0 12px var(--good)}
-    .top-right{display:flex;align-items:center;gap:12px}
-    .mode-pill{font-size:11px;color:#c9d7f2;border:1px solid var(--line);padding:8px 12px;border-radius:999px;background:rgba(255,255,255,0.03);letter-spacing:.04em}
-    .icon-btn{width:44px;height:44px;border-radius:12px;border:1px solid var(--line);background:rgba(255,255,255,0.03);color:#dbe5ff;cursor:pointer;display:flex;align-items:center;justify-content:center;backdrop-filter:blur(8px)}
-    .icon-btn:hover{background:rgba(255,255,255,0.07);border-color:rgba(140,170,255,0.35)}
-    .icon-btn svg{width:20px;height:20px}
-    .main{height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;position:relative;padding:24px}
-    .orb-wrap{position:relative;width:360px;height:360px;display:flex;align-items:center;justify-content:center}
-    .glow{position:absolute;inset:-70px;border-radius:50%;background:radial-gradient(circle,rgba(124,92,255,0.45) 0%,rgba(53,208,255,0.16) 30%,transparent 68%);filter:blur(24px);animation:pulse 4s ease-in-out infinite}
-    .ring{position:absolute;border-radius:50%;border:1px solid rgba(130,160,255,0.25)}
-    .r1{width:360px;height:360px;animation:spin 24s linear infinite;box-shadow:0 0 25px rgba(124,92,255,0.12),inset 0 0 25px rgba(53,208,255,0.05)}
-    .r2{width:270px;height:270px;border-color:rgba(80,210,255,0.28);animation:spinR 16s linear infinite}
-    .r3{width:185px;height:185px;border-color:rgba(170,140,255,0.28);animation:spin 10s linear infinite}
-    .r4{width:430px;height:430px;border-color:rgba(120,140,255,0.08);animation:spinR 40s linear infinite}
-    .ring::before{content:'';position:absolute;top:-5px;left:50%;transform:translateX(-50%);width:10px;height:10px;border-radius:50%;background:#9adfff;box-shadow:0 0 14px #9adfff}
-    .r2::before{width:8px;height:8px;top:-4px;background:#d0a6ff;box-shadow:0 0 12px #d0a6ff}
-    .r3::before{width:6px;height:6px;top:-3px;background:#7affdf;box-shadow:0 0 10px #7affdf}
-    .r4::before{width:5px;height:5px;top:-3px;background:#8aa2ff;box-shadow:0 0 8px #8aa2ff;opacity:.6}
-    .core{width:150px;height:150px;border-radius:50%;background:radial-gradient(circle at 35% 35%,#e9fbff 0%,#8de8ff 10%,#5f86ff 28%,#5a35c9 52%,#1a103f 75%,#080714 100%);box-shadow:0 0 35px rgba(124,92,255,0.75),0 0 90px rgba(53,208,255,0.35),inset 0 0 35px rgba(255,255,255,0.25);position:relative;animation:breathe 3.8s ease-in-out infinite;transition:all .4s ease}
-    .core::after{content:'';position:absolute;inset:22px;border-radius:50%;background:radial-gradient(circle at 35% 35%,rgba(255,255,255,0.95),rgba(255,255,255,0.0) 62%)}
-    .core.working{box-shadow:0 0 55px rgba(63,215,255,0.95),0 0 130px rgba(124,92,255,0.5),inset 0 0 35px rgba(255,255,255,0.25);filter:saturate(1.25)}
-    .core.approval{box-shadow:0 0 55px rgba(255,191,105,0.95),0 0 130px rgba(255,140,80,0.35),inset 0 0 35px rgba(255,255,255,0.25)}
-    .core.error{box-shadow:0 0 55px rgba(255,111,125,0.95),0 0 130px rgba(255,80,100,0.25),inset 0 0 35px rgba(255,255,255,0.25)}
-    .wordmark{margin-top:30px;font-size:36px;font-weight:300;letter-spacing:.55em;text-indent:.55em;color:#f0f4ff}
-    .status{margin-top:16px;font-size:14px;color:var(--muted);letter-spacing:.04em;min-height:20px;text-align:center;padding:0 24px}
-    .substatus{margin-top:8px;font-size:12px;color:#7f8eaf;min-height:16px;text-align:center}
-    .command-bar{margin-top:30px;width:min(680px,calc(100vw - 48px));display:flex;gap:10px;padding:10px;background:rgba(255,255,255,0.03);border:1px solid var(--line);border-radius:18px;backdrop-filter:blur(10px);box-shadow:0 10px 30px rgba(0,0,0,0.2)}
+    .topbar{
+      position:fixed; top:0; left:0; right:0; height:68px; z-index:30;
+      display:flex; align-items:center; justify-content:space-between; padding:0 24px;
+      background:linear-gradient(180deg, rgba(4,10,20,0.90), rgba(4,10,20,0.0));
+    }
+    .brand{display:flex; align-items:center; gap:12px; font-size:14px; font-weight:800; letter-spacing:.26em; color:#dff4ff}
+    .brand-dot{width:8px;height:8px;border-radius:50%;background:var(--good);box-shadow:0 0 14px var(--good)}
+    .top-right{display:flex;align-items:center;gap:10px}
+    .mode-pill{font-size:11px;color:#cfe8ff;border:1px solid var(--line);padding:8px 12px;border-radius:999px;background:rgba(255,255,255,0.03);letter-spacing:.05em}
+    .icon-btn{width:42px;height:42px;border-radius:12px;border:1px solid var(--line);background:rgba(255,255,255,0.03);color:#dbeeff;cursor:pointer;display:flex;align-items:center;justify-content:center}
+    .icon-btn:hover{background:rgba(255,255,255,0.07);border-color:rgba(120,210,255,0.34)}
+    .icon-btn svg{width:19px;height:19px}
+
+    .main{min-height:100vh; padding:84px 24px 20px; display:flex; align-items:center; justify-content:center;}
+    .console{width:min(1520px,100%); display:grid; grid-template-columns:minmax(420px,1.15fr) minmax(420px,.85fr); gap:24px; align-items:center;}
+
+    /* ORB SIDE */
+    .orb-side{display:flex; align-items:center; justify-content:center; min-height:calc(100vh - 120px); position:relative;}
+    .orb-stage{position:relative; width:min(620px, 48vw); aspect-ratio:1/1; display:flex; align-items:center; justify-content:center; perspective:1200px;}
+    .ambient{position:absolute; inset:6%; border-radius:50%; background:
+      radial-gradient(circle at 50% 48%, rgba(90,220,255,.28) 0%, rgba(90,120,255,.16) 28%, rgba(160,80,255,.16) 46%, transparent 72%);
+      filter:blur(28px); animation:breathe 6s ease-in-out infinite;}
+    .ambient2{position:absolute; inset:18%; border-radius:50%; background:radial-gradient(circle at 50% 50%, rgba(120,245,255,.20), transparent 68%); filter:blur(10px); animation:breathe 4s ease-in-out infinite reverse;}
+
+    /* 3D rings */
+    .ring3d{position:absolute; border-radius:50%; border:1px solid rgba(110,220,255,.30); transform-style:preserve-3d; box-shadow:0 0 30px rgba(70,190,255,.10), inset 0 0 30px rgba(70,190,255,.05);}
+    .ring3d:before,.ring3d:after{content:""; position:absolute; width:9px; height:9px; border-radius:50%; background:#8feaff; box-shadow:0 0 16px #8feaff, 0 0 34px rgba(140,235,255,.7); top:-5px; left:50%; margin-left:-4px;}
+    .ring3d:after{top:auto; bottom:-5px; background:#c8a7ff; box-shadow:0 0 16px #c8a7ff, 0 0 34px rgba(200,167,255,.7);}
+    .rA{inset:6%; animation:spinA 18s linear infinite; border-color:rgba(100,225,255,.48);}
+    .rB{inset:14%; animation:spinB 24s linear infinite; border-color:rgba(155,130,255,.34);}
+    .rC{inset:22%; animation:spinC 20s linear infinite reverse; border-color:rgba(110,220,255,.22);}
+    .rD{inset:30%; animation:spinD 28s linear infinite; border-color:rgba(170,140,255,.16);}
+    .rE{inset:2%; border:1px dashed rgba(120,210,255,.12); animation:spin 40s linear infinite; box-shadow:none;}
+    .rE:before,.rE:after{display:none;}
+
+    .grid-sphere{
+      position:absolute; inset:7%; border-radius:50%;
+      background:
+        linear-gradient(rgba(110,210,255,.055) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(110,210,255,.055) 1px, transparent 1px);
+      background-size:34px 34px;
+      mask-image:radial-gradient(circle, black 35%, transparent 72%);
+      -webkit-mask-image:radial-gradient(circle, black 35%, transparent 72%);
+      opacity:.9;
+    }
+    .scan{position:absolute; inset:7%; border-radius:50%; overflow:hidden; mask-image:radial-gradient(circle, black 42%, transparent 74%); -webkit-mask-image:radial-gradient(circle, black 42%, transparent 74%);}
+    .scan:before{content:""; position:absolute; left:-10%; right:-10%; top:-25%; height:26%; background:linear-gradient(180deg, transparent, rgba(120,235,255,.14), transparent); animation:scan 5.5s linear infinite;}
+
+    /* neural canvas */
+    #orbCanvas{position:absolute; inset:16%; width:68%; height:68%; border-radius:50%; z-index:2; filter:drop-shadow(0 0 18px rgba(90,200,255,.25));}
+
+    .core{
+      position:absolute; width:170px; height:170px; border-radius:50%; z-index:6;
+      display:flex; align-items:center; justify-content:center;
+      background:
+        radial-gradient(circle at 35% 30%, rgba(255,255,255,.95) 0%, rgba(170,240,255,.95) 12%, rgba(80,190,255,.85) 28%, rgba(100,100,255,.75) 48%, rgba(60,40,140,.85) 68%, rgba(16,18,58,1) 100%);
+      box-shadow:
+        0 0 30px rgba(120,235,255,.95),
+        0 0 90px rgba(100,130,255,.55),
+        0 0 180px rgba(90,210,255,.28),
+        0 0 260px rgba(120,90,255,.18),
+        inset 0 0 40px rgba(255,255,255,.35),
+        inset 0 -20px 50px rgba(40,20,120,.35);
+      animation:coreFloat 5s ease-in-out infinite;
+      transition:all .35s ease;
+    }
+    .core:before{
+      content:""; position:absolute; inset:-18px; border-radius:50%;
+      border:1px solid rgba(130,230,255,.25);
+      box-shadow:0 0 30px rgba(100,210,255,.12), inset 0 0 20px rgba(100,210,255,.05);
+      animation:spin 12s linear infinite;
+    }
+    .core:after{
+      content:""; position:absolute; inset:-38px; border-radius:50%;
+      border:1px dashed rgba(160,130,255,.18);
+      animation:spin2 22s linear infinite;
+    }
+    .core-inner{font-size:62px; font-weight:800; color:#effcff; text-shadow:0 0 24px rgba(160,245,255,1), 0 0 60px rgba(120,140,255,.7); letter-spacing:.02em;}
+    .core.working{ box-shadow:0 0 45px rgba(120,245,255,1), 0 0 130px rgba(110,140,255,.7), 0 0 240px rgba(90,210,255,.35), inset 0 0 40px rgba(255,255,255,.35); transform:scale(1.04); }
+    .core.approval{ box-shadow:0 0 45px rgba(255,210,120,1), 0 0 130px rgba(255,160,80,.45), inset 0 0 40px rgba(255,255,255,.35); }
+    .core.error{ box-shadow:0 0 45px rgba(255,120,130,1), 0 0 130px rgba(255,80,90,.45), inset 0 0 40px rgba(255,255,255,.35); }
+
+    /* agent nodes inside orb */
+    .agent-node{
+      position:absolute; width:118px; padding:9px 10px 8px; border-radius:14px; z-index:8;
+      background:rgba(6,16,34,.72); border:1px solid rgba(110,210,255,.26);
+      backdrop-filter: blur(10px);
+      box-shadow:0 12px 30px rgba(0,0,0,.32), 0 0 20px rgba(70,170,255,.08);
+      text-align:center; transition:all .25s ease;
+    }
+    .agent-node.active{ border-color:rgba(100,240,190,.68); box-shadow:0 0 24px rgba(80,230,170,.20), 0 12px 30px rgba(0,0,0,.32); transform:scale(1.03); }
+    .agent-node.busy{ border-color:rgba(255,200,110,.75); box-shadow:0 0 24px rgba(255,190,90,.20), 0 12px 30px rgba(0,0,0,.32); }
+    .agent-name{display:block; font-size:9px; letter-spacing:.17em; color:#93e2ff; font-weight:800;}
+    .agent-task{display:block; margin-top:4px; font-size:10px; color:#eaf3ff; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:98px; margin-left:auto; margin-right:auto;}
+    .pos-boss{ top:8%; left:50%; transform:translateX(-50%); }
+    .pos-coding{ top:42%; left:4%; }
+    .pos-research{ top:42%; right:4%; }
+    .pos-app{ bottom:10%; left:14%; }
+    .pos-media{ bottom:10%; right:14%; }
+
+    .orb-meta{margin-top:8px; text-align:center; z-index:8;}
+    .greeting{font-size:20px; font-weight:700; color:#f0f8ff;}
+    .status{margin-top:6px; font-size:13px; color:#9bc3de; min-height:18px;}
+    .substatus{margin-top:4px; font-size:11px; color:#7fa0bf; min-height:14px;}
+
+    /* CHAT SIDE */
+    .chat-panel{
+      background:linear-gradient(180deg, rgba(10,22,40,.78), rgba(7,16,30,.72));
+      border:1px solid rgba(120,210,255,0.13);
+      border-radius:26px;
+      box-shadow:0 20px 60px rgba(0,0,0,.28), inset 0 0 0 1px rgba(255,255,255,.02);
+      backdrop-filter: blur(10px);
+      min-width:0; overflow:hidden; display:flex; flex-direction:column;
+      min-height:720px;
+    }
+    .panel-head{padding:18px 20px 14px; border-bottom:1px solid rgba(120,210,255,0.10); display:flex; align-items:flex-start; justify-content:space-between; gap:10px;}
+    .panel-title{font-size:15px; font-weight:700; color:#eef7ff;}
+    .panel-sub{font-size:12px; color:#8ea8c9; margin-top:5px; line-height:1.5;}
+    .live-badge{font-size:10px; letter-spacing:.12em; color:#9ff2c7; background:rgba(69,217,143,0.10); border:1px solid rgba(69,217,143,0.22); padding:7px 10px; border-radius:999px; white-space:nowrap;}
+    .chat-shell{display:flex; flex-direction:column; min-height:0; flex:1;}
+    .chat-main{flex:1; min-height:460px; max-height:calc(100vh - 250px); overflow:auto; padding:20px;}
+    .msg{margin:10px 0; display:flex;}
+    .msg.user{justify-content:flex-end;}
+    .msg .bubble{max-width:min(82%, 680px); padding:13px 16px; border-radius:18px; line-height:1.6; font-size:14px; white-space:pre-wrap; word-break:break-word;}
+    .msg.user .bubble{background:linear-gradient(135deg,#2f7df0,#5a59e8); color:#f7fbff; border-bottom-right-radius:6px; box-shadow:0 10px 24px rgba(50,100,220,.20);}
+    .msg.assistant .bubble{background:rgba(14,24,44,.94); color:#eaf2ff; border:1px solid rgba(120,210,255,.12); border-bottom-left-radius:6px;}
+    .msg .meta{font-size:11px; color:#87a4c8; margin-bottom:5px;}
+    .chat-footer{padding:14px 18px 18px; border-top:1px solid rgba(120,210,255,0.10); background:rgba(5,12,22,.28);}
+    .status-line{font-size:12px; color:#8ea8c9; min-height:18px; padding:0 4px 10px;}
+    .command-bar{display:flex; gap:10px; padding:10px; background:rgba(255,255,255,.035); border:1px solid rgba(120,210,255,.14); border-radius:18px;}
     .command-bar input{flex:1;background:transparent;border:none;color:var(--text);padding:12px 10px;font-size:15px;outline:none}
-    .command-bar input::placeholder{color:#7f8ca8}
-    .send{width:46px;height:46px;border-radius:14px;border:none;background:linear-gradient(135deg,#6f56ff,#4f8dff);color:white;cursor:pointer;display:flex;align-items:center;justify-content:center}
+    .command-bar input::placeholder{color:#7390b2}
+    .send{width:46px;height:46px;border-radius:14px;border:none;background:linear-gradient(135deg,#2fb8e8,#5d6ef0);color:white;cursor:pointer;display:flex;align-items:center;justify-content:center; box-shadow:0 8px 20px rgba(60,140,255,.22);}
     .send:hover{filter:brightness(1.08)}
-    .mini-actions{margin-top:14px;display:flex;gap:10px;align-items:center;justify-content:center;flex-wrap:wrap}
-    .mini{font-size:12px;color:#b9c8e6;background:rgba(255,255,255,0.03);border:1px solid rgba(255,255,255,0.06);padding:8px 12px;border-radius:999px;cursor:pointer}
-    .mini:hover{border-color:rgba(140,170,255,0.35)}
-    .overlay{position:fixed;inset:0;background:rgba(3,6,14,0.45);opacity:0;pointer-events:none;transition:opacity .25s ease;z-index:30}
+    .mic{width:46px;height:46px;border-radius:14px;border:1px solid rgba(120,210,255,.12);background:rgba(255,255,255,.04);color:#dbeeff;cursor:pointer;display:flex;align-items:center;justify-content:center}
+    .mic.listening{background:rgba(255,111,125,0.18);border-color:rgba(255,111,125,0.5);box-shadow:0 0 18px rgba(255,111,125,0.25)}
+    .mini{font-size:12px;color:#c7daf2;background:rgba(255,255,255,0.03);border:1px solid rgba(120,210,255,0.10);padding:8px 12px;border-radius:999px;cursor:pointer}
+    .mini:hover{border-color:rgba(120,210,255,0.35); background:rgba(73,215,255,.06)}
+    .muted{color:var(--muted);font-size:13px;line-height:1.5}
+
+    /* Drawer */
+    .overlay{position:fixed;inset:0;background:rgba(2,6,14,0.5);opacity:0;pointer-events:none;transition:opacity .25s ease;z-index:40}
     .overlay.open{opacity:1;pointer-events:auto}
-    .drawer{position:fixed;top:0;right:0;bottom:0;width:min(560px,calc(100vw - 24px));background:var(--panel);border-left:1px solid var(--line);backdrop-filter:blur(14px);transform:translateX(100%);transition:transform .28s ease;z-index:40;display:flex;flex-direction:column}
+    .drawer{position:fixed;top:0;right:0;bottom:0;width:min(620px,calc(100vw - 24px));background:rgba(8,16,30,0.96);border-left:1px solid rgba(120,210,255,0.14);backdrop-filter:blur(16px);transform:translateX(100%);transition:transform .28s ease;z-index:50;display:flex;flex-direction:column}
     .drawer.open{transform:translateX(0)}
-    .drawer-head{padding:20px 22px;border-bottom:1px solid var(--line);display:flex;align-items:center;justify-content:space-between}
-    .drawer-head h2{margin:0;font-size:16px;letter-spacing:.06em;text-transform:uppercase;color:#dbe6ff}
+    .drawer-head{padding:20px 22px;border-bottom:1px solid rgba(120,210,255,0.12);display:flex;align-items:center;justify-content:space-between}
+    .drawer-head h2{margin:0;font-size:15px;letter-spacing:.1em;text-transform:uppercase;color:#dff2ff}
     .close-btn{background:none;border:none;color:#c7d3ef;font-size:24px;cursor:pointer;padding:4px 8px}
     .drawer-body{padding:18px 22px;overflow:auto}
-    .section{margin-bottom:22px}.section h4{margin:0 0 10px 0;font-size:12px;color:#b9c8ea;text-transform:uppercase;letter-spacing:.08em}
-    .muted{color:var(--muted);font-size:13px;line-height:1.5}
+    .section{margin-bottom:22px}.section h4{margin:0 0 10px 0;font-size:12px;color:#9fd0ea;text-transform:uppercase;letter-spacing:.1em}
     .btns{display:flex;gap:10px;flex-wrap:wrap;margin-top:10px}
-    button.action{background:linear-gradient(135deg,#6f56ff,#4f8dff);color:white;border:none;padding:12px 16px;border-radius:12px;font-weight:700;cursor:pointer}
-    button.action.secondary{background:#1a2442;border:1px solid #34426b}
+    button.action{background:linear-gradient(135deg,#2eaee6,#5e66ef);color:white;border:none;padding:11px 14px;border-radius:12px;font-weight:700;cursor:pointer;font-size:13px}
+    button.action.secondary{background:#14233e;border:1px solid #2a4065}
     button.action.warn{background:linear-gradient(135deg,#d08a32,#d96d43)}
     button.action.danger{background:#6d2630;border:1px solid #a04855}
-    .card{background:rgba(255,255,255,0.03);border:1px solid rgba(255,255,255,0.06);border-radius:12px;padding:12px;margin-top:10px}
-    .kv{display:grid;grid-template-columns:100px 1fr;gap:8px 10px;font-size:13px}.k{color:var(--muted)}
-    .log{background:#0a1020;border:1px solid rgba(255,255,255,0.06);border-radius:12px;padding:10px 12px;max-height:260px;overflow:auto;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:12px;line-height:1.55}
+    .card{background:rgba(255,255,255,0.03);border:1px solid rgba(120,210,255,0.08);border-radius:14px;padding:12px;margin-top:10px}
+    .kv{display:grid; grid-template-columns:90px 1fr; gap:8px 10px; font-size:13px;}
+    .k{color:#89a3c4} .v{color:#eaf3ff; overflow:hidden; text-overflow:ellipsis;}
+    .log{background:#08121f;border:1px solid rgba(120,210,255,0.08);border-radius:12px;padding:10px 12px;max-height:260px;overflow:auto;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:12px;line-height:1.55}
     .log-line{padding:5px 0;border-bottom:1px solid rgba(255,255,255,0.04)} .log-line:last-child{border-bottom:none}
-    .t{color:#7f8fb0}.ty{color:#8fd7ff}.ok{color:#7ee2a8}.bad{color:#ff9aa7}
+    .t{color:#7f93b3}.ty{color:#8fd7ff}.ok{color:#7ee2a8}.bad{color:#ff9aa7}
     .pill{display:inline-block;padding:3px 8px;border-radius:999px;font-size:11px;background:#243055;text-transform:uppercase}
     .pill.completed{background:rgba(69,217,143,0.18);color:#9ef0c9}.pill.failed{background:rgba(255,111,125,0.18);color:#ffb3bc}.pill.awaiting_approval{background:rgba(255,191,105,0.18);color:#ffd7a1}
     .health-row{display:flex;justify-content:space-between;gap:10px;padding:7px 0;border-bottom:1px solid rgba(255,255,255,0.05);font-size:13px}
     .health-row:last-child{border-bottom:none}
-    .hud{margin-top:18px;display:flex;gap:10px;flex-wrap:wrap;justify-content:center}
-    .hud-item{font-size:11px;color:#b9c8e6;background:rgba(255,255,255,0.03);border:1px solid rgba(255,255,255,0.06);padding:8px 12px;border-radius:999px;letter-spacing:.04em}
-    .hud-item b{color:#eef4ff;margin-left:6px}
-    .mic{width:46px;height:46px;border-radius:14px;border:1px solid rgba(255,255,255,0.08);background:rgba(255,255,255,0.04);color:#dbe5ff;cursor:pointer;display:flex;align-items:center;justify-content:center}
-    .mic.listening{background:rgba(255,111,125,0.18);border-color:rgba(255,111,125,0.5);box-shadow:0 0 18px rgba(255,111,125,0.25)}
+    .hidden-tech{display:none}
+    .mini-stats{margin-top:18px; display:flex; gap:8px; flex-wrap:wrap; justify-content:center; z-index:2;}
+    .stat-pill{font-size:11px; color:#bfd4ee; background:rgba(255,255,255,0.03); border:1px solid rgba(120,210,255,0.10); padding:8px 12px; border-radius:999px;}
+    .stat-pill b{color:#f0f8ff; margin-left:6px;}
+
     @keyframes spin{from{transform:rotate(0deg)}to{transform:rotate(360deg)}}
-    @keyframes spinR{from{transform:rotate(360deg)}to{transform:rotate(0deg)}}
-    @keyframes pulse{0%,100%{transform:scale(0.96);opacity:.7}50%{transform:scale(1.04);opacity:1}}
-    @keyframes breathe{0%,100%{transform:scale(0.96)}50%{transform:scale(1.04)}}
+    @keyframes spin2{from{transform:rotate(360deg)}to{transform:rotate(0deg)}}
+    @keyframes spinA{from{transform:rotateX(72deg) rotateZ(0deg)}to{transform:rotateX(72deg) rotateZ(360deg)}}
+    @keyframes spinB{from{transform:rotateY(72deg) rotateZ(0deg)}to{transform:rotateY(72deg) rotateZ(360deg)}}
+    @keyframes spinC{from{transform:rotateX(68deg) rotateY(20deg) rotateZ(0deg)}to{transform:rotateX(68deg) rotateY(20deg) rotateZ(360deg)}}
+    @keyframes spinD{from{transform:rotateY(68deg) rotateX(25deg) rotateZ(0deg)}to{transform:rotateY(68deg) rotateX(25deg) rotateZ(360deg)}}
+    @keyframes breathe{0%,100%{transform:scale(.96);opacity:.72}50%{transform:scale(1.04);opacity:1}}
+    @keyframes scan{0%{top:-30%}100%{top:110%}}
+    @keyframes coreFloat{0%,100%{transform:translateY(0px) scale(1)}50%{transform:translateY(-4px) scale(1.02)}}
+
+    @media (max-width: 1150px){
+      .console{grid-template-columns:1fr; gap:18px;}
+      .orb-side{min-height:auto; padding-top:10px;}
+      .orb-stage{width:min(520px, 90vw);}
+      .chat-panel{min-height:auto;}
+      .chat-main{min-height:36vh; max-height:46vh;}
+    }
+    @media (max-width: 700px){
+      .main{padding:78px 12px 16px;}
+      .topbar{padding:0 14px;}
+      .orb-stage{width:min(360px, 94vw);}
+      .core{width:120px;height:120px;}
+      .core-inner{font-size:48px;}
+      .agent-node{width:86px; padding:6px 5px;}
+      .agent-name{font-size:8px;}
+      .agent-task{font-size:9px; max-width:74px;}
+      .pos-coding{left:2%;} .pos-research{right:2%;}
+      .pos-app{left:10%; bottom:8%;} .pos-media{right:10%; bottom:8%;}
+      .msg .bubble{max-width:90%;}
+      .greeting{font-size:18px;}
+    }
   </style>
 </head>
 <body>
   <div class="topbar">
     <div class="brand"><span class="brand-dot" id="healthDot"></span>VICTUS</div>
     <div class="top-right">
+      <div class="mode-pill" id="liveBadge">● ONLINE</div>
       <div class="mode-pill" id="voicePill" onclick="toggleVoice()" style="cursor:pointer">VOICE OFF</div>
       <div class="mode-pill" id="modePill">SMART MODE</div>
       <button class="icon-btn" onclick="toggleSettings(true)" aria-label="Settings" title="Settings">
@@ -109,40 +239,78 @@
   </div>
 
   <main class="main">
-    <div class="orb-wrap">
-      <div class="glow"></div>
-      <div class="ring r4"></div>
-      <div class="ring r1"></div>
-      <div class="ring r2"></div>
-      <div class="ring r3"></div>
-      <div class="core" id="core"></div>
-    </div>
-    <div class="wordmark">VICTUS</div>
-    <div class="status" id="statusText">Online. Ready for your command.</div>
-    <div class="substatus" id="subStatus">Personal AI control core • discuss, plan, build, debug</div>
+    <div class="console">
+      <section class="orb-side">
+        <div class="orb-stage" id="holoOrb">
+          <div class="ambient"></div>
+          <div class="ambient2"></div>
+          <div class="ring3d rE"></div>
+          <div class="ring3d rA"></div>
+          <div class="ring3d rB"></div>
+          <div class="ring3d rC"></div>
+          <div class="ring3d rD"></div>
+          <div class="grid-sphere"></div>
+          <div class="scan"></div>
+          <canvas id="orbCanvas" width="420" height="420"></canvas>
+          <div class="core" id="core"><div class="core-inner">V</div></div>
 
-    <div class="hud">
-      <div class="hud-item">CORE<b id="hudCore">ONLINE</b></div>
-      <div class="hud-item">AGENTS<b id="hudAgents">0</b></div>
-      <div class="hud-item">TASKS<b id="hudTasks">0</b></div>
-      <div class="hud-item">MEMORY<b id="hudMemory">0</b></div>
-    </div>
+          <div class="agent-node pos-boss" id="node-boss"><span class="agent-name">BOSS</span><span class="agent-task" id="task-boss">ready</span></div>
+          <div class="agent-node pos-coding" id="node-coding"><span class="agent-name">CODING</span><span class="agent-task" id="task-coding">standby</span></div>
+          <div class="agent-node pos-research" id="node-research"><span class="agent-name">RESEARCH</span><span class="agent-task" id="task-research">standby</span></div>
+          <div class="agent-node pos-app" id="node-app"><span class="agent-name">APP</span><span class="agent-task" id="task-app">standby</span></div>
+          <div class="agent-node pos-media" id="node-media"><span class="agent-name">MEDIA</span><span class="agent-task" id="task-media">standby</span></div>
+        </div>
 
-    <div class="command-bar">
-      <input id="instruction" type="text" placeholder="Talk to Victus... (discuss / plan / search / build / fix)" />
-      <button class="mic" id="micBtn" onclick="toggleMic()" title="Voice input">
-        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"></path><path d="M19 10v2a7 7 0 0 1-14 0v-2"></path><line x1="12" y1="19" x2="12" y2="23"></line><line x1="8" y1="23" x2="16" y2="23"></line></svg>
-      </button>
-      <button class="send" onclick="planTask()" id="planBtn" title="Send">
-        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="22" y1="2" x2="11" y2="13"></line><polygon points="22 2 15 22 11 13 2 9 22 2"></polygon></svg>
-      </button>
-    </div>
-    <div class="mini-actions">
-      <div class="mini" onclick="runNext()">Run next step</div>
-      <div class="mini" onclick="planTests()">Run tests</div>
-      <div class="mini" onclick="selfHeal()">Self-heal</div>
-      <div class="mini" onclick="quickArmy()">Army mission</div>
-      <div class="mini" onclick="toggleSettings(true); setTimeout(()=>document.getElementById('chatInput').focus(),200)">Open chat</div>
+        <div class="orb-meta">
+          <div class="greeting" id="greetingText">Haan, main yahin hoon.</div>
+          <div class="status" id="statusText">Ready.</div>
+          <div class="substatus" id="subStatus">5 agents ready • local mode</div>
+        </div>
+        <div class="mini-stats">
+          <div class="stat-pill">Core<b id="hudCore">ONLINE</b></div>
+          <div class="stat-pill">Agents<b id="hudAgents">5</b></div>
+          <div class="stat-pill">Tasks<b id="hudTasks">0</b></div>
+          <div class="stat-pill">Memory<b id="hudMemory">0</b></div>
+        </div>
+      </section>
+
+      <section class="chat-panel">
+        <div class="panel-head">
+          <div>
+            <div class="panel-title">Victus Chat</div>
+            <div class="panel-sub">Baat bhi, kaam bhi. Zarurat pade to online dhoondh lunga.</div>
+          </div>
+          <div class="live-badge" id="chatModeBadge">FAMILY MODE</div>
+        </div>
+        <div class="chat-shell">
+          <div class="chat-main" id="chatBox">
+            <div style="display:flex;flex-direction:column;align-items:center;justify-content:center;height:100%;min-height:280px;gap:10px;text-align:center;padding:30px 20px;">
+              <div style="font-size:20px;font-weight:700;color:#f0f8ff;">Hey, main Victus hoon.</div>
+              <div style="font-size:13px;color:#93a9c8;max-width:420px;line-height:1.7;">Bolo kya karna hai. Main samjhunga, plan banaunga, aur zaroori kaam se pehle permission bhi lunga.</div>
+              <div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:center;margin-top:8px;">
+                <span class="mini" onclick="quickCmd('open chrome')">Open Chrome</span>
+                <span class="mini" onclick="quickCmd('open github')">Open GitHub</span>
+                <span class="mini" onclick="quickCmd('open whatsapp')">Open WhatsApp</span>
+                <span class="mini" onclick="quickCmd('search latest AI news')">Search web</span>
+                <span class="mini" onclick="quickCmd('screenshot')">Screenshot</span>
+              </div>
+            </div>
+          </div>
+          <div class="chat-footer">
+            <div id="approvalChatCard" style="display:none"></div>
+            <div class="status-line" id="actionHint">Tip: "open github", "search latest AI news", "fix tests", ya bas baat karo.</div>
+            <div class="command-bar">
+              <input id="instruction" type="text" placeholder="Victus se baat karo..." />
+              <button class="mic" id="micBtn" onclick="toggleMic()" title="Voice input">
+                <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"></path><path d="M19 10v2a7 7 0 0 1-14 0v-2"></path><line x1="12" y1="19" x2="12" y2="23"></line><line x1="8" y1="23" x2="16" y2="23"></line></svg>
+              </button>
+              <button class="send" onclick="planTask()" id="planBtn" title="Send">
+                <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="22" y1="2" x2="11" y2="13"></line><polygon points="22 2 15 22 11 13 2 9 22 2"></polygon></svg>
+              </button>
+            </div>
+          </div>
+        </div>
+      </section>
     </div>
   </main>
 
@@ -153,82 +321,43 @@
       <button class="close-btn" onclick="toggleSettings(false)" aria-label="Close">×</button>
     </div>
     <div class="drawer-body">
-      <div class="section">
-        <h4>Chat with Victus (discuss / solve)</h4>
-        <div class="card" id="chatBox" style="max-height:260px;overflow:auto;margin-bottom:10px"><div class="muted">Start a discussion. Victus can plan, research, debug, and guide.</div></div>
-        <div style="display:flex;gap:10px">
-          <input id="chatInput" type="text" placeholder="Discuss your project/problem..." style="flex:1;background:#0b1222;color:var(--text);border:1px solid #2a3558;padding:12px 14px;border-radius:12px;font-size:14px;outline:none" />
-          <button class="action" id="chatBtn" onclick="sendChat()">Send</button>
-        </div>
-        <div class="muted" style="margin-top:8px">Tip: ask "how should we build X?" or "debug this error..." or "search best library for..."</div>
-      </div>
+      <input id="chatInput" type="hidden" value="" />
+      <button id="chatBtn" style="display:none" onclick="sendChat()"></button>
 
       <div class="section">
-        <h4>Command</h4>
-        <div class="muted" style="margin-bottom:10px">Main screen stays minimal. Control everything from here or use the command bar.</div>
-        <div class="btns">
-          <button class="action secondary" id="runBtn" onclick="runNext()">Run next step</button>
-          <button class="action secondary" id="runAutoBtn" onclick="runAuto()">Run auto (safe)</button>
-          <button class="action warn" id="approveBtn" onclick="approveStep()">Approve pending</button>
-          <button class="action secondary" id="rejectBtn" onclick="rejectStep()">Reject pending</button>
-          <button class="action secondary" id="repairBtn" onclick="repairPlan()">Repair plan</button>
-          <button class="action secondary" id="rerunBtn" onclick="rerunPlan()">Rerun failed</button>
-          <button class="action secondary" id="patchProposalBtn" onclick="patchProposalPlan()">Patch proposal</button>
-          <button class="action secondary" id="selfHealBtn" onclick="selfHeal()">Self-heal</button>
-          <button class="action secondary" onclick="refreshAll()">Refresh</button>
-          <button class="action danger" id="killBtn" onclick="toggleKill()">Kill switch</button>
-        </div>
-        <div class="muted" id="actionHint" style="margin-top:10px">Examples: <code>read README.md</code> · <code>search EventStore</code> · <code>run git status</code> · <code>run tests</code> · <code>write notes.txt :: hello</code> · <code>Repair plan</code> after a failure</div>
-        <div class="card" style="margin-top:14px">
-          <div style="font-size:12px;color:#b9c8ea;text-transform:uppercase;letter-spacing:.08em;margin-bottom:10px">Write file (approval required)</div>
-          <input id="writePath" type="text" placeholder="path (e.g. notes/hello.txt)" style="width:100%;margin-bottom:10px;background:#0b1222;color:var(--text);border:1px solid #2a3558;padding:12px 14px;border-radius:12px;font-size:14px;outline:none" />
-          <textarea id="writeContent" placeholder="File content..." style="width:100%;min-height:120px;background:#0b1222;color:var(--text);border:1px solid #2a3558;padding:12px 14px;border-radius:12px;font-size:13px;outline:none;resize:vertical;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace"></textarea>
-          <div class="btns"><button class="action secondary" onclick="planWrite()">Plan write (needs approval)</button></div>
-          <div class="muted" style="margin-top:8px">Victus will create a plan, then ask for permission before writing.</div>
-        </div>
-        <div class="card" style="margin-top:14px">
-          <div style="font-size:12px;color:#b9c8ea;text-transform:uppercase;letter-spacing:.08em;margin-bottom:10px">Patch file (approval required)</div>
-          <input id="patchPath" type="text" placeholder="path (e.g. src/victus/service.py)" style="width:100%;margin-bottom:10px;background:#0b1222;color:var(--text);border:1px solid #2a3558;padding:12px 14px;border-radius:12px;font-size:14px;outline:none" />
-          <textarea id="patchOld" placeholder="Old text (exact match)..." style="width:100%;min-height:90px;background:#0b1222;color:var(--text);border:1px solid #2a3558;padding:12px 14px;border-radius:12px;font-size:13px;outline:none;resize:vertical;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace"></textarea>
-          <textarea id="patchNew" placeholder="New text..." style="width:100%;min-height:90px;margin-top:10px;background:#0b1222;color:var(--text);border:1px solid #2a3558;padding:12px 14px;border-radius:12px;font-size:13px;outline:none;resize:vertical;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace"></textarea>
-          <div class="btns"><button class="action secondary" onclick="planPatch()">Plan patch (needs approval)</button></div>
-          <div class="muted" style="margin-top:8px">Exact replace with approval + diff preview. Use for precise coding edits.</div>
-        </div>
-      </div>
-
-      <div class="section">
-        <h4>Brain</h4>
-        <div class="card" id="brainBox"><div class="muted">Loading...</div></div>
+        <h4>Live Status</h4>
+        <div class="card" id="healthBox"><div class="muted">Loading...</div></div>
+        <div class="card" id="brainBox" style="margin-top:10px"><div class="muted">Loading...</div></div>
         <div class="card" id="agentsBox" style="margin-top:10px"><div class="muted">Loading agents...</div></div>
       </div>
 
       <div class="section">
-        <h4>System Health</h4>
-        <div class="card" id="healthBox"><div class="muted">Loading...</div></div>
-      </div>
-
-      <div class="section">
-        <h4>Current Task</h4>
+        <h4>Current Mission</h4>
         <div class="card">
           <div class="kv">
-            <div class="k">Task</div><div id="selTask">—</div>
-            <div class="k">Agent</div><div id="selAgent">—</div>
-            <div class="k">Status</div><div id="selStatus">—</div>
-            <div class="k">Next</div><div id="selNext">—</div>
-            <div class="k">Awaiting</div><div id="selAwaiting">—</div>
+            <div class="k">Task</div><div class="v" id="selTask">—</div>
+            <div class="k">Agent</div><div class="v" id="selAgent">—</div>
+            <div class="k">Status</div><div class="v" id="selStatus">—</div>
+            <div class="k">Next</div><div class="v" id="selNext">—</div>
+            <div class="k">Approval</div><div class="v" id="selAwaiting">—</div>
           </div>
         </div>
+        <div class="btns" style="margin-top:12px">
+          <button class="action secondary" id="runBtn" onclick="runNext()">Run next</button>
+          <button class="action secondary" id="runAutoBtn" onclick="runAuto()">Auto run</button>
+          <span id="approvalBtns" style="display:none;gap:8px;flex-wrap:wrap">
+            <button class="action warn" id="approveBtn" onclick="approveStep()">Allow</button>
+            <button class="action warn" id="approveContBtn" onclick="approveAndContinue()">Allow + Continue</button>
+            <button class="action secondary" id="rejectBtn" onclick="rejectStep()">Not now</button>
+          </span>
+          <button class="action secondary" id="repairBtn" onclick="repairPlan()">Repair</button>
+          <button class="action secondary" id="rerunBtn" onclick="rerunPlan()">Rerun</button>
+          <button class="action secondary" id="patchProposalBtn" onclick="patchProposalPlan()">Patch proposal</button>
+          <button class="action secondary" id="selfHealBtn" onclick="selfHeal()">Self-heal</button>
+          <button class="action danger" id="killBtn" onclick="toggleKill()">Kill switch</button>
+        </div>
+        <div class="card" id="approvalBox" style="margin-top:12px"><div class="muted">No pending approval.</div></div>
         <div class="card" id="stepsBox"><div class="muted">No task selected.</div></div>
-      </div>
-
-      <div class="section">
-        <h4>Approval Preview</h4>
-        <div class="card" id="approvalBox"><div class="muted">No pending approval.</div></div>
-      </div>
-
-      <div class="section">
-        <h4>Recent Tasks</h4>
-        <div id="taskList" class="muted">No tasks yet.</div>
       </div>
 
       <div class="section">
@@ -237,13 +366,13 @@
       </div>
 
       <div class="section">
-        <h4>Project Profile (brain context)</h4>
-        <div class="card" id="profileBox"><div class="muted">Loading profile...</div></div>
+        <h4>Army Mission Graph</h4>
+        <div class="card" id="armyBox"><div class="muted">No army mission yet. Use: army &lt;goal&gt;</div></div>
       </div>
 
       <div class="section">
-        <h4>Memory (recent)</h4>
-        <div class="log" id="memoryLog" style="max-height:180px"><div class="muted">No memory yet.</div></div>
+        <h4>Mission Report</h4>
+        <div class="card" id="missionReportBox"><div class="muted">No mission report yet.</div></div>
       </div>
 
       <div class="section">
@@ -252,18 +381,105 @@
       </div>
 
       <div class="section">
-        <h4>Brain Rules</h4>
-        <div class="muted">Smart mode: read/plan can run automatically, risky actions need permission, irreversible actions require exact payload-bound approval lease. Kill switch stops execution.</div>
+        <h4>Recent Tasks</h4>
+        <div id="taskList" class="muted">No tasks yet.</div>
+      </div>
+
+      <div class="section">
+        <h4>Memory</h4>
+        <div class="log" id="memoryLog" style="max-height:180px"><div class="muted">No memory yet.</div></div>
+      </div>
+
+      <div class="section">
+        <h4>Project Profile</h4>
+        <div class="card" id="profileBox"><div class="muted">Loading profile...</div></div>
+      </div>
+
+      <div class="section">
+        <h4>Brain Setup</h4>
+        <div class="card">
+          <div class="btns" style="margin-top:0;margin-bottom:10px">
+            <button class="action secondary" onclick="presetOllama()">Use Ollama (local)</button>
+            <button class="action secondary" onclick="saveBrainConfig()">Save</button>
+            <button class="action secondary" id="brainTestBtn2" onclick="testBrain()">Test</button>
+          </div>
+          <div class="muted" style="margin-bottom:10px">Ollama ke liye: pehle laptop pe <code>ollama serve</code> aur model pull karo (e.g. <code>ollama pull qwen2.5:7b</code>).</div>
+          <label style="display:flex;gap:8px;align-items:center;margin-bottom:10px;font-size:13px;color:var(--muted)"><input type="checkbox" id="brainEnabled" onchange="this.dataset.touched='1'" /> Enable LLM brain (local-first)</label>
+          <input id="brainBaseUrl" type="text" oninput="this.dataset.touched='1'" placeholder="Base URL (e.g. http://127.0.0.1:11434/v1)" style="width:100%;margin-bottom:8px;background:#0b1222;color:var(--text);border:1px solid #2a3558;padding:10px 12px;border-radius:10px;font-size:13px;outline:none" />
+          <input id="brainModel" type="text" oninput="this.dataset.touched='1'" placeholder="Model (e.g. qwen3:8b)" style="width:100%;margin-bottom:8px;background:#0b1222;color:var(--text);border:1px solid #2a3558;padding:10px 12px;border-radius:10px;font-size:13px;outline:none" />
+          <input id="brainProvider" type="text" oninput="this.dataset.touched='1'" placeholder="Provider (openai_compatible)" style="width:100%;margin-bottom:8px;background:#0b1222;color:var(--text);border:1px solid #2a3558;padding:10px 12px;border-radius:10px;font-size:13px;outline:none" />
+          <input id="brainTimeout" type="number" min="5" max="300" oninput="this.dataset.touched='1'" placeholder="Timeout seconds (60)" style="width:100%;margin-bottom:10px;background:#0b1222;color:var(--text);border:1px solid #2a3558;padding:10px 12px;border-radius:10px;font-size:13px;outline:none" />
+          <div class="btns">
+            <button class="action secondary" id="brainSaveBtn" onclick="saveBrainConfig()">Save brain config</button>
+            <button class="action secondary" id="brainTestBtn" onclick="testBrain()">Test brain</button>
+          </div>
+          <div id="brainTestResult" class="muted" style="margin-top:8px">No brain test yet.</div>
+        </div>
+      </div>
+
+      <div class="section">
+        <h4>Laptop / Screen Control</h4>
+        <div class="card">
+          <select id="appAction" style="width:100%;margin-bottom:8px;background:#0b1222;color:var(--text);border:1px solid #2a3558;padding:10px 12px;border-radius:10px;font-size:13px;outline:none">
+            <option value="open_app">open_app (whatsapp/chrome/vscode...)</option>
+            <option value="open_url">open_url (https://...)</option>
+            <option value="focus_window">focus_window</option>
+            <option value="type_text">type_text</option>
+            <option value="hotkey">hotkey</option>
+            <option value="list_windows">list_windows</option>
+            <option value="active_window">active_window</option>
+            <option value="screenshot">screenshot</option>
+            <option value="screen_info">screen_info</option>
+            <option value="click">click (x,y)</option>
+            <option value="move_mouse">move_mouse (x,y)</option>
+            <option value="scroll">scroll (amount)</option>
+          </select>
+          <input id="appTarget" type="text" placeholder="app/title/url/keys/x,y" style="width:100%;margin-bottom:8px;background:#0b1222;color:var(--text);border:1px solid #2a3558;padding:10px 12px;border-radius:10px;font-size:13px;outline:none" />
+          <textarea id="appText" placeholder="Text to type (for type_text action)..." style="width:100%;min-height:70px;background:#0b1222;color:var(--text);border:1px solid #2a3558;padding:10px 12px;border-radius:10px;font-size:13px;outline:none;resize:vertical"></textarea>
+          <div class="btns"><button class="action secondary" onclick="planAppAction()">Plan app action (needs approval)</button></div>
+        </div>
+        <div class="card" style="margin-top:10px">
+          <div style="font-size:12px;color:#b9c8ea;text-transform:uppercase;letter-spacing:.08em;margin-bottom:10px">WhatsApp draft (no auto-send)</div>
+          <input id="waContact" type="text" placeholder="Contact/window title" style="width:100%;margin-bottom:8px;background:#0b1222;color:var(--text);border:1px solid #2a3558;padding:10px 12px;border-radius:10px;font-size:13px;outline:none" />
+          <textarea id="waMessage" placeholder="Draft message..." style="width:100%;min-height:70px;background:#0b1222;color:var(--text);border:1px solid #2a3558;padding:10px 12px;border-radius:10px;font-size:13px;outline:none;resize:vertical"></textarea>
+          <div class="btns"><button class="action secondary" onclick="planWhatsAppDraft()">Plan WhatsApp draft (needs approval)</button></div>
+          <div class="muted" style="margin-top:8px">Draft only. No auto-send. Har step approval ke baad.</div>
+        </div>
+      </div>
+
+      <div class="section">
+        <h4>Write / Patch</h4>
+        <div class="card">
+          <input id="writePath" type="text" placeholder="path (e.g. notes/hello.txt)" style="width:100%;margin-bottom:10px;background:#0b1222;color:var(--text);border:1px solid #2a3558;padding:12px 14px;border-radius:12px;font-size:14px;outline:none" />
+          <textarea id="writeContent" placeholder="File content..." style="width:100%;min-height:100px;background:#0b1222;color:var(--text);border:1px solid #2a3558;padding:12px 14px;border-radius:12px;font-size:13px;outline:none;resize:vertical;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace"></textarea>
+          <div class="btns"><button class="action secondary" onclick="planWrite()">Plan write</button></div>
+        </div>
+        <div class="card" style="margin-top:10px">
+          <input id="patchPath" type="text" placeholder="file path" style="width:100%;margin-bottom:10px;background:#0b1222;color:var(--text);border:1px solid #2a3558;padding:12px 14px;border-radius:12px;font-size:14px;outline:none" />
+          <textarea id="patchOld" placeholder="Old text..." style="width:100%;min-height:80px;background:#0b1222;color:var(--text);border:1px solid #2a3558;padding:12px 14px;border-radius:12px;font-size:13px;outline:none;resize:vertical;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace"></textarea>
+          <textarea id="patchNew" placeholder="New text..." style="width:100%;min-height:80px;margin-top:10px;background:#0b1222;color:var(--text);border:1px solid #2a3558;padding:12px 14px;border-radius:12px;font-size:13px;outline:none;resize:vertical;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace"></textarea>
+          <div class="btns"><button class="action secondary" onclick="planPatch()">Plan patch</button></div>
+        </div>
       </div>
     </div>
   </aside>
+'''
+open('/tmp/drawer4.html','w').write(html)
+print('ok')
 
 <script>
 let selectedTaskId = null;
+let lastArmy = null;
+let lastAgentStatus = {};
 let selectedTask = null;
 let lastTasks = [];
 let lastOutput = null;
 
+function quickCmd(text) {
+  const el = document.getElementById('instruction');
+  el.value = text;
+  planTask();
+}
 function toggleSettings(open) {
   document.getElementById('overlay').classList.toggle('open', open);
   document.getElementById('drawer').classList.toggle('open', open);
@@ -279,7 +495,8 @@ function setStatus(text, mode='idle', sub=null) {
   document.getElementById('statusText').textContent = text;
   if (sub !== null) document.getElementById('subStatus').textContent = sub;
   const core = document.getElementById('core');
-  core.className = 'core' + (mode === 'working' ? ' working' : mode === 'approval' ? ' approval' : mode === 'error' ? ' error' : '');
+  if (core) core.className = 'core' + (mode === 'working' ? ' working' : mode === 'approval' ? ' approval' : mode === 'error' ? ' error' : '');
+  updateAgentNodes();
 }
 let recognition = null;
 let listening = false;
@@ -300,17 +517,23 @@ function speak(text) {
 }
 function toggleMic() {
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-  if (!SR) { setStatus('Voice input not supported in this browser.', 'error', 'Type your command instead.'); return; }
+  if (!SR) { setStatus('Is browser me mic support nahi mila.', 'error', 'Type karke bhej do.'); return; }
   if (!recognition) {
     recognition = new SR();
     recognition.lang = 'en-US';
     recognition.interimResults = false;
     recognition.maxAlternatives = 1;
-    recognition.onresult = (e) => {
+    recognition.onresult = async (e) => {
       const text = e.results?.[0]?.[0]?.transcript || '';
       const input = document.getElementById('instruction');
-      input.value = text;
-      setStatus('Voice captured.', 'idle', 'Press send to plan, or edit the command.');
+      let cleaned = text;
+      try {
+        const r = await fetch('/voice/clean', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({text})});
+        const d = await r.json();
+        if (d && d.text) cleaned = d.text;
+      } catch (err) {}
+      input.value = cleaned;
+      setStatus('Sun liya, clean kar diya.', 'idle', 'Send dabao ya edit kar lo.');
     };
     recognition.onerror = () => { listening = false; document.getElementById('micBtn').classList.remove('listening'); };
     recognition.onend = () => { listening = false; document.getElementById('micBtn').classList.remove('listening'); };
@@ -318,9 +541,57 @@ function toggleMic() {
   if (listening) { recognition.stop(); return; }
   listening = true;
   document.getElementById('micBtn').classList.add('listening');
-  setStatus('Listening...', 'working', 'Speak your command.');
+  setStatus('Sun raha hoon...', 'working', 'Bolo.');
   recognition.start();
 }
+function setAgentNode(name, text, state) {
+  const el = document.getElementById('node-' + name);
+  const t = document.getElementById('task-' + name);
+  if (t) t.textContent = text || 'standby';
+  if (el) { el.classList.toggle('active', state === 'active'); el.classList.toggle('busy', state === 'busy'); }
+  const row = document.getElementById('taskrow-' + name);
+  const dot = document.getElementById('dot-' + name);
+  if (row) row.textContent = text || 'standby';
+  if (dot) { dot.classList.toggle('active', state === 'active'); dot.classList.toggle('busy', state === 'busy'); }
+}
+function updateAgentNodes() {
+  const agents = ['boss','coding','research','app','media'];
+  const map = {};
+  agents.forEach(a => map[a] = {text:'standby', state:''});
+  map.boss = {text:'ready', state:'active'};
+  // from last orchestration
+  if (lastArmy && (lastArmy.results||[]).length) {
+    for (const r of lastArmy.results) {
+      const a = r.agent;
+      if (!map[a]) continue;
+      if (r.status === 'completed') map[a] = {text:'done ✓', state:'active'};
+      else if (r.status === 'failed') map[a] = {text:'issue mila', state:'busy'};
+      else if (r.needs_approval || r.status === 'awaiting_approval') map[a] = {text:'permission', state:'busy'};
+      else map[a] = {text:(r.status || 'working'), state:'active'};
+    }
+    map.boss = {text:'coordinating', state:'active'};
+  }
+  // current selected task
+  if (selectedTask) {
+    const a = selectedTask.agent || 'boss';
+    const st = selectedTask.status;
+    let text = st || 'working';
+    if (st === 'completed') text = 'done ✓';
+    else if (st === 'failed') text = 'issue mila';
+    else if (st === 'awaiting_approval') text = 'permission chahiye';
+    else if (st === 'running') text = 'kaam kar raha';
+    else if (st === 'planned') text = 'plan ready';
+    if (map[a]) map[a] = {text, state: (st==='failed'||st==='awaiting_approval') ? 'busy' : 'active'};
+    map.boss = {text: (st==='completed' ? 'ho gaya' : 'dekh raha hoon'), state:'active'};
+  }
+  // show running hint
+  const stText = (document.getElementById('statusText')?.textContent || '').toLowerCase();
+  if (stText.includes('soch') || stText.includes('plan bana') || stText.includes('dekh raha') || stText.includes('kaam shuru') || stText.includes('team ko')) {
+    map.boss = {text:'soch raha hoon', state:'active'};
+  }
+  agents.forEach(a => setAgentNode(a, map[a].text, map[a].state));
+}
+
 async function loadStatus() {
   try {
     const s = await api('/status');
@@ -328,8 +599,19 @@ async function loadStatus() {
     document.getElementById('hudAgents').textContent = (s.agents || []).length;
     document.getElementById('hudTasks').textContent = `${s.tasks_active || 0}/${s.tasks_total || 0}`;
     document.getElementById('hudMemory').textContent = s.memory_observations || 0;
-    document.getElementById('subStatus').textContent = `Personal AI control core • ${ (s.agents||[]).length } agents online • workspace connected`;
+    const b = s.brain || {};
+    const brainLabel = b.gateway_ready ? `brain connected (${b.model || 'model'})` : (b.enabled ? 'brain connecting...' : 'local mode');
+    document.getElementById('subStatus').textContent = `Saath me ${(s.agents||[]).length} agents ready • ${brainLabel}`;
+    const badge = document.getElementById('liveBadge');
+    if (badge) {
+      const online = (s.health || {}).ok;
+      badge.textContent = online ? '● ONLINE' : '● OFFLINE';
+      badge.style.color = online ? '#9ff2c7' : '#ffb3bc';
+      badge.style.borderColor = online ? 'rgba(69,217,143,0.22)' : 'rgba(255,111,125,0.25)';
+      badge.style.background = online ? 'rgba(69,217,143,0.10)' : 'rgba(255,111,125,0.08)';
+    }
   } catch (e) {}
+  updateAgentNodes();
 }
 async function loadHealth() {
   try {
@@ -355,16 +637,78 @@ async function loadBrain() {
       : 'Rule planner (deterministic fallback)';
     document.getElementById('brainBox').innerHTML = [
       `<div class="row"><span>Planner</span><span class="val">${mode}</span></div>`,
-      `<div class="row"><span>Model</span><span class="val" style="font-size:12px">${esc(b.model || 'none')}</span></div>`,
+      `<div class="row"><span>Model</span><span class="val" style="font-size:12px">${esc(b.model || b.resolved_model || 'none')}</span></div>`,
       `<div class="row"><span>Provider</span><span class="val">${esc(b.provider || 'local')}</span></div>`,
       `<div class="row"><span>Endpoint</span><span class="val" style="font-size:12px">${esc(b.base_url || 'n/a')}</span></div>`,
       `<div class="row"><span>LLM enabled</span><span class="val">${b.llm_enabled ? 'Yes' : 'No (local-first fallback)'}</span></div>`,
       `<div class="row"><span>Config</span><span class="val">${b.config_loaded ? 'Loaded' : 'Not found'}</span></div>`,
       `<div class="row"><span>Workspace</span><span class="val" style="font-size:12px">${esc(b.workspace_root || '')}</span></div>`
     ].join('');
+    // populate form (only if empty or first load)
+    const be = document.getElementById('brainEnabled');
+    if (be && !be.dataset.touched) be.checked = !!b.llm_enabled;
+    const setIfEmpty = (id, val) => { const el = document.getElementById(id); if (el && !el.dataset.touched) el.value = val || ''; };
+    setIfEmpty('brainBaseUrl', b.base_url || 'http://127.0.0.1:11434/v1');
+    setIfEmpty('brainModel', b.model || b.resolved_model || '');
+    setIfEmpty('brainProvider', b.provider || 'openai_compatible');
+    setIfEmpty('brainTimeout', String(b.timeout_s || 60));
   } catch (e) {
     document.getElementById('brainBox').innerHTML = '<div class="muted">Brain status unavailable.</div>';
   }
+}
+function presetOllama() {
+  document.getElementById('brainEnabled').checked = true;
+  document.getElementById('brainEnabled').dataset.touched = '1';
+  document.getElementById('brainBaseUrl').value = 'http://127.0.0.1:11434/v1';
+  document.getElementById('brainBaseUrl').dataset.touched = '1';
+  document.getElementById('brainModel').value = 'qwen2.5:7b';
+  document.getElementById('brainModel').dataset.touched = '1';
+  document.getElementById('brainProvider').value = 'ollama';
+  document.getElementById('brainProvider').dataset.touched = '1';
+  document.getElementById('brainTimeout').value = '120';
+  document.getElementById('brainTimeout').dataset.touched = '1';
+  document.getElementById('brainTestResult').innerHTML = '<span style="color:#ffd59b">Ollama preset set. Ab "Save" dabao, phir "Test brain".</span>';
+}
+async function saveBrainConfig() {
+  const btn = document.getElementById('brainSaveBtn');
+  btn.disabled = true;
+  setStatus('Saving brain config...', 'working', 'Updating local brain settings.');
+  try {
+    const body = {
+      enabled: document.getElementById('brainEnabled').checked,
+      base_url: document.getElementById('brainBaseUrl').value.trim(),
+      model: document.getElementById('brainModel').value.trim(),
+      provider: document.getElementById('brainProvider').value.trim() || 'openai_compatible',
+      timeout_s: Number(document.getElementById('brainTimeout').value || 60),
+    };
+    await api('/brain/config', {method:'POST', body: JSON.stringify(body)});
+    // allow reload to repopulate
+    ['brainEnabled','brainBaseUrl','brainModel','brainProvider','brainTimeout'].forEach(id=>{const el=document.getElementById(id); if(el) delete el.dataset.touched;});
+    await loadBrain();
+    setStatus('Brain config saved.', 'idle', 'Local brain settings updated.');
+  } catch (e) {
+    setStatus('Brain config save failed.', 'error', String(e.message || e));
+  } finally { btn.disabled = false; }
+}
+async function testBrain() {
+  const btn = document.getElementById('brainTestBtn');
+  btn.disabled = true;
+  document.getElementById('brainTestResult').textContent = 'Testing brain connection...';
+  setStatus('Testing brain...', 'working', 'Calling configured LLM endpoint.');
+  try {
+    const d = await api('/brain/test', {method:'POST', body: JSON.stringify({prompt:'Reply with exactly: VICTUS_OK'})});
+    if (d.ok) {
+      document.getElementById('brainTestResult').innerHTML = `<span style="color:var(--good)">OK</span> model=${esc(d.model||'')} reply=${esc(d.reply||'')}`;
+      setStatus('Brain test passed.', 'idle', `Model ${d.model || ''} responded.`);
+    } else {
+      document.getElementById('brainTestResult').innerHTML = `<span style="color:var(--bad)">FAILED</span> ${esc(d.error||'unknown error')}`;
+      setStatus('Brain test failed.', 'error', d.error || 'unknown error');
+    }
+    await loadBrain();
+  } catch (e) {
+    document.getElementById('brainTestResult').innerHTML = `<span style="color:var(--bad)">FAILED</span> ${esc(String(e.message||e))}`;
+    setStatus('Brain test failed.', 'error', String(e.message || e));
+  } finally { btn.disabled = false; }
 }
 async function loadProfile() {
   try {
@@ -386,12 +730,28 @@ async function loadChat() {
     const d = await api('/chat_history');
     const items = d.items || [];
     const box = document.getElementById('chatBox');
-    if (!items.length) { box.innerHTML = '<div class="muted">Start a discussion. Victus can plan, research, debug, and guide.</div>'; return; }
+    if (!items.length) {
+      box.innerHTML = `
+        <div style="display:flex;flex-direction:column;align-items:center;justify-content:center;height:100%;min-height:260px;gap:10px;text-align:center;padding:30px 20px;">
+          <div style="width:54px;height:54px;border-radius:18px;background:linear-gradient(135deg,rgba(111,86,255,.35),rgba(79,141,255,.25));border:1px solid rgba(140,170,255,.18);display:flex;align-items:center;justify-content:center;font-size:22px;color:#eef4ff;box-shadow:0 10px 30px rgba(80,100,255,.18);">V</div>
+          <div style="font-size:18px;font-weight:650;color:#eef4ff;">Hey, main Victus hoon.</div>
+          <div style="font-size:13px;color:#93a6c9;max-width:420px;line-height:1.6;">Baat karo, plan banao, web search karo, ya laptop pe app/screen control do. Jo zaroori hoga, main permission maang lunga.</div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:center;margin-top:8px;">
+            <span class="mini" onclick="quickCmd('open chrome')">Open Chrome</span>
+            <span class="mini" onclick="quickCmd('open github')">Open GitHub</span>
+            <span class="mini" onclick="quickCmd('open whatsapp')">Open WhatsApp</span>
+            <span class="mini" onclick="quickCmd('search latest AI news')">Search web</span>
+            <span class="mini" onclick="quickCmd('screenshot')">Screenshot</span>
+          </div>
+        </div>`;
+      return;
+    }
     box.innerHTML = items.map(m => {
-      const role = m.kind === 'chat_user' ? 'You' : 'Victus';
-      const color = m.kind === 'chat_user' ? '#8fd3ff' : '#9ff2c7';
+      const isUser = m.kind === 'chat_user';
+      const who = isUser ? 'Tum' : 'Victus';
+      const cls = isUser ? 'user' : 'assistant';
       const text = String(m.text || '').replace(/^user:\s*/,'').replace(/^assistant:\s*/,'');
-      return `<div style="margin:8px 0"><div style="font-size:11px;color:${color};margin-bottom:4px">${role}</div><div style="white-space:pre-wrap;font-size:13px;line-height:1.55">${esc(text)}</div></div>`;
+      return `<div class="msg ${cls}"><div class="bubble"><div class="meta">${esc(who)}</div>${esc(text)}</div></div>`;
     }).join('');
     box.scrollTop = box.scrollHeight;
   } catch (e) {
@@ -403,14 +763,14 @@ async function sendChat() {
   const msg = input.value.trim();
   if (!msg) return;
   document.getElementById('chatBtn').disabled = true;
-  setStatus('Victus is thinking...', 'working', 'Discussing and solving.');
+  setStatus('Soch raha hoon...', 'working', 'Ek second.');
   try {
     const d = await api('/chat', {method:'POST', body: JSON.stringify({message: msg, task_id: selectedTaskId})});
     input.value = '';
     await loadChat();
     await loadMemory();
     speak(d.reply || '');
-    setStatus('Victus replied.', 'idle', d.mode ? `Mode: ${d.mode}` : 'Ready.');
+    setStatus('Haan.', 'idle', 'Ready.');
   } finally {
     document.getElementById('chatBtn').disabled = false;
   }
@@ -476,18 +836,23 @@ async function loadTaskDetail() {
       <div class="muted" style="font-size:12px;margin-top:4px">${esc(s.resource)}</div></div>`;
   }).join('');
   document.getElementById('stepsBox').innerHTML = steps || '<div class="muted">No steps.</div>';
-  if (selectedTask.status === 'awaiting_approval') setStatus('Permission needed.', 'approval', 'Open settings or click Approve pending.');
+  if (selectedTask.status === 'awaiting_approval') setStatus('Ek permission chahiye.', 'approval', 'Dekho aur Approve + Continue dabao.');
   else if (selectedTask.status === 'completed') setStatus('Task completed.', 'idle', 'Ready for the next instruction.');
   else if (selectedTask.status === 'failed') setStatus('Task failed.', 'error', selectedTask.error || 'Check the audit log.');
-  else if (selectedTask.status === 'running') setStatus('Plan ready.', 'idle', 'Run the next step when you want.');
+  else if (selectedTask.status === 'running') setStatus('Plan tayyar hai.', 'idle', 'Bolo to agla step chalaun.');
   else setStatus('Online. Waiting for instruction.', 'idle', 'Local core connected • backend handles execution');
 }
 async function loadApproval() {
   const box = document.getElementById('approvalBox');
-  if (!selectedTaskId) { box.innerHTML = '<div class="muted">No pending approval.</div>'; return; }
+  const chatCard = document.getElementById('approvalChatCard');
+  const abtns = document.getElementById('approvalBtns');
+  const showApprove = (v) => { if (abtns) abtns.style.display = v ? 'inline-flex' : 'none'; };
+  const hideChatCard = () => { if (chatCard) { chatCard.style.display='none'; chatCard.innerHTML=''; } };
+  if (!selectedTaskId) { box.innerHTML = '<div class="muted">No pending approval.</div>'; hideChatCard(); showApprove(false); return; }
   const d = await api('/approvals/' + encodeURIComponent(selectedTaskId));
   const pending = d.pending || [];
-  if (!pending.length) { box.innerHTML = '<div class="muted">No pending approval.</div>'; return; }
+  if (!pending.length) { box.innerHTML = '<div class="muted">No pending approval.</div>'; hideChatCard(); showApprove(false); return; }
+  showApprove(true);
   const p = pending[pending.length-1].payload || {};
   const actionPayload = p.payload || {};
   const reasons = (p.reasons || []).map(r => `<li>${esc(r)}</li>`).join('');
@@ -506,6 +871,28 @@ async function loadApproval() {
     preview = `<div style="margin-top:10px"><div class="muted" style="margin-bottom:6px">Command (argv will be validated, no shell)</div><pre style="margin:0;white-space:pre-wrap;word-break:break-word;background:#0a1020;padding:10px;border-radius:10px;max-height:180px;overflow:auto">${esc(String(actionPayload.input.command))}</pre></div>`;
   } else if (actionPayload.input) {
     preview = `<div style="margin-top:10px"><div class="muted" style="margin-bottom:6px">Input</div><pre style="margin:0;white-space:pre-wrap;word-break:break-word;background:#0a1020;padding:10px;border-radius:10px;max-height:180px;overflow:auto">${esc(JSON.stringify(actionPayload.input, null, 2))}</pre></div>`;
+  }
+  // friendly chat approval card (only when required)
+  if (chatCard) {
+    const cap = actionPayload.capability || p.capability || 'action';
+    const inp = actionPayload.input || {};
+    let what = cap;
+    if (inp.command) what = `command: ${String(inp.command).slice(0,120)}`;
+    else if (inp.path && inp.old !== undefined) what = `patch file: ${inp.path}`;
+    else if (inp.path && inp.content !== undefined) what = `write file: ${inp.path}`;
+    else if (inp.action) what = `app action: ${inp.action}${inp.args && inp.args.app ? ' ('+inp.args.app+')' : ''}`;
+    else if (inp.path) what = `${cap}: ${inp.path}`;
+    chatCard.style.display = 'block';
+    chatCard.innerHTML = `
+      <div style="margin:8px 0;padding:14px 16px;border-radius:16px;background:#121b34;border:1px solid #3a4a2a;box-shadow:0 0 18px rgba(120,255,160,.06)">
+        <div style="font-size:12px;color:#9ff2c7;margin-bottom:6px">Victus</div>
+        <div style="font-size:14px;line-height:1.55;color:#eef4ff;margin-bottom:10px">Ek kaam ke liye tumhari permission chahiye.<br><span style="color:#ffd59b">${esc(what)}</span></div>
+        <div style="display:flex;gap:10px;flex-wrap:wrap">
+          <button class="action warn" onclick="approveAndContinue()" style="padding:10px 14px">Allow &amp; Continue</button>
+          <button class="action secondary" onclick="rejectStep()" style="padding:10px 14px">Not now</button>
+        </div>
+        <div class="muted" style="margin-top:8px;font-size:11px">Sirf isi step ke liye. Details Control Room me hain.</div>
+      </div>`;
   }
   box.innerHTML = `
     <div class="kv">
@@ -533,6 +920,43 @@ async function loadEvents() {
     return `<div class="log-line"><span class="t">#${esc(e.seq)}</span> <span class="${cls}">${esc(e.type)}</span> <span class="muted">— ${esc(JSON.stringify(e.payload))}</span></div>`;
   }).join('');
   box.scrollTop = box.scrollHeight;
+}
+function renderMissionReport(report) {
+  const box = document.getElementById('missionReportBox');
+  if (!report) return;
+  const stages = report.stages || [];
+  const badge = (s) => {
+    const m = {completed:'🟢', failed:'🔴', awaiting_approval:'🟡', pending:'⚪', not_needed:'⚫', running:'🔵', planned:'🔵'};
+    return (m[s] || '⚪') + ' ' + esc(s || 'unknown');
+  };
+  const rows = stages.map(st => `<div class="row"><span>${esc(st.name || '')}</span><span class="val" style="font-size:12px">${badge(st.status)}</span></div>`).join('');
+  box.innerHTML = `
+    <div class="row"><span>Kind</span><span class="val">${esc(report.kind || 'mission')}</span></div>
+    <div class="row"><span>Status</span><span class="val">${esc(report.status || '')}</span></div>
+    ${report.command ? `<div class="row"><span>Command</span><span class="val" style="font-size:12px">${esc(report.command)}</span></div>` : ''}
+    ${report.task_id ? `<div class="row"><span>Task</span><span class="val" style="font-size:12px">${esc(report.task_id)}</span></div>` : ''}
+    ${report.proposal_task_id ? `<div class="row"><span>Proposal</span><span class="val" style="font-size:12px">${esc(report.proposal_task_id)}</span></div>` : ''}
+    <div style="margin-top:8px;border-top:1px solid #1f2a45;padding-top:8px">${rows || '<div class="muted">No stages.</div>'}</div>
+  `;
+}
+function renderArmy(result) {
+  const box = document.getElementById('armyBox');
+  if (!result) return;
+  lastArmy = result;
+  updateAgentNodes();
+  const rows = (result.results || []).map(r => {
+    const icon = r.ok ? '🟢' : (r.needs_approval ? '🟡' : (r.status === 'failed' ? '🔴' : '🔵'));
+    return `<div style="padding:8px 0;border-bottom:1px solid #1f2a45">
+      <div style="display:flex;justify-content:space-between;gap:8px"><span>${icon} <strong>${esc(r.agent || 'agent')}</strong></span><span class="muted" style="font-size:12px">${esc(r.status || '')}</span></div>
+      <div class="muted" style="font-size:12px;margin-top:4px">${esc(r.instruction || '')}</div>
+      <div class="muted" style="font-size:11px;margin-top:4px">task: ${esc(r.task_id || '')}${r.detail ? ' • ' + esc(String(r.detail).slice(0,80)) : ''}</div>
+    </div>`;
+  }).join('');
+  box.innerHTML = `
+    <div class="row"><span>Goal</span><span class="val" style="font-size:12px">${esc(result.instruction || '')}</span></div>
+    <div class="row"><span>Summary</span><span class="val" style="font-size:12px">${esc(result.summary || '')}</span></div>
+    <div style="margin-top:8px">${rows || '<div class="muted">No subtasks.</div>'}</div>
+  `;
 }
 function renderLastOutput() {
   const box = document.getElementById('lastOutput');
@@ -591,35 +1015,80 @@ async function planPatch() {
   const ag = d.agent ? `Agent: ${d.agent.title || d.agent.name}. ` : '';
   setStatus('Patch planned.', 'approval', ag + 'Review diff preview, then run/approve.');
 }
+async function planAppAction() {
+  const action = document.getElementById('appAction').value;
+  const target = document.getElementById('appTarget').value.trim();
+  const text = document.getElementById('appText').value;
+  const args = {};
+  if (action === 'open_app') args.app = target;
+  if (action === 'open_url') args.url = target;
+  if (action === 'focus_window') args.title = target;
+  if (action === 'type_text') { if (target) args.title = target; args.text = text; }
+  if (action === 'hotkey') args.keys = target;
+  if (action === 'list_windows' || action === 'active_window' || action === 'screenshot' || action === 'screen_info') {}
+  if (action === 'click' || action === 'double_click' || action === 'right_click' || action === 'move_mouse') {
+    const parts = target.split(',').map(s=>s.trim());
+    args.x = Number(parts[0] || 0); args.y = Number(parts[1] || 0);
+  }
+  if (action === 'scroll') args.amount = Number(target || -500);
+  if (action === 'screenshot' && target) args.path = target;
+  setStatus('Planning app action...', 'working', 'Creating approval-gated desktop/screen action.');
+  try {
+    const d = await api('/app_action_plan', {method:'POST', body: JSON.stringify({action, args})});
+    selectedTaskId = d.task_id;
+    await refreshAll();
+    setStatus('Action planned.', 'approval', 'Review and use Approve + Continue on your Windows laptop.');
+  } catch (e) {
+    setStatus('App action failed.', 'error', String(e.message || e));
+  }
+}
+
+async function planWhatsAppDraft() {
+  const contact = document.getElementById('waContact').value.trim() || 'WhatsApp';
+  const message = document.getElementById('waMessage').value;
+  if (!message.trim()) { setStatus('WhatsApp draft needs a message.', 'error', 'Type the draft message first.'); return; }
+  setStatus('Planning WhatsApp draft...', 'working', 'Creating open/focus/type plan (no auto-send).');
+  try {
+    const d = await api('/whatsapp_draft_plan', {method:'POST', body: JSON.stringify({contact, message})});
+    selectedTaskId = d.task_id;
+    await refreshAll();
+    setStatus('WhatsApp draft planned.', 'approval', 'Use Approve + Continue step-by-step. No auto-send.');
+  } catch (e) {
+    setStatus('WhatsApp draft failed.', 'error', String(e.message || e));
+  }
+}
+
 async function handleCommand() {
   const input = document.getElementById('instruction');
   const text = input.value.trim();
   if (!text) return;
   const lower = text.toLowerCase();
-  const isCommand = /^(read |list|search |run |write |patch |replace |test|pytest|lint|git |plan |mission |army |orchestrate |fix|heal|self-heal)/.test(lower) || lower === 'list' || lower === 'test' || lower === 'fix' || lower === 'heal' || lower === 'self-heal';
+  const isCommand = /^(read |list|search |run |write |patch |replace |test|pytest|lint|git |plan |mission |army |orchestrate |fix|heal|self-heal|open |focus |type |hotkey |press |click |scroll |screenshot|screen )/.test(lower) || lower === 'list' || lower === 'test' || lower === 'fix' || lower === 'heal' || lower === 'self-heal' || lower === 'screenshot' || lower === 'list windows';
   if (!isCommand) {
     // conversational mode
     document.getElementById('planBtn').disabled = true;
-    setStatus('Victus is thinking...', 'working', 'Discussing and solving.');
+    const isResearch = /\b(search|find|latest|news|today|current|price|update|who is|what is|how to|compare|best)\b/i.test(lower);
+    setStatus(isResearch ? 'Online dhoondh raha hoon...' : 'Soch raha hoon...', 'working', isResearch ? 'Web check kar raha hoon.' : 'Ek second.');
     try {
       const d = await api('/chat', {method:'POST', body: JSON.stringify({message: text, task_id: selectedTaskId})});
       input.value = '';
       await loadChat(); await loadMemory();
       toggleSettings(true);
       speak(d.reply || '');
-      setStatus('Victus replied.', 'idle', d.mode ? `Mode: ${d.mode}` : 'Ready.');
+      setStatus('Haan.', 'idle', 'Ready.');
     } finally { document.getElementById('planBtn').disabled = false; }
     return;
   }
   if (lower.startsWith('army ') || lower.startsWith('orchestrate ')) {
     const instruction = text.replace(/^(army|orchestrate)\s+/i,'').trim();
     document.getElementById('planBtn').disabled = true;
-    setStatus('Boss army orchestrating...', 'working', 'Decomposing goal into agent subtasks.');
+    setStatus('Team ko kaam de raha hoon...', 'working', 'Goal ko parts me baant raha hoon.');
     try {
       const d = await api('/orchestrate', {method:'POST', body: JSON.stringify({instruction})});
       const last = (d.results || [])[ (d.results||[]).length - 1 ];
       if (last && last.task_id) selectedTaskId = last.task_id;
       await refreshAll();
+      renderArmy(d);
       const next = (d.next_actions && d.next_actions[0]) ? d.next_actions[0] : d.summary;
       setStatus(d.ok ? 'Army mission complete.' : 'Army mission needs attention.', d.ok ? 'idle' : 'approval', next);
       document.getElementById('actionHint').innerHTML = `<pre style="white-space:pre-wrap;margin:0">${esc(JSON.stringify({summary:d.summary, subtasks:d.subtasks, results:(d.results||[]).map(r=>({agent:r.agent,status:r.status,task_id:r.task_id,detail:r.detail}))}, null, 2))}</pre>`;
@@ -629,7 +1098,7 @@ async function handleCommand() {
   }
   if (lower === 'fix' || lower === 'heal' || lower === 'self-heal' || lower.startsWith('fix ') || lower.startsWith('heal ') || lower.startsWith('self-heal ')) {
     document.getElementById('planBtn').disabled = true;
-    setStatus('Self-heal running...', 'working', 'Running tests / building patch proposal.');
+    setStatus('Issue dekh raha hoon...', 'working', 'Test karke fix dhundhta hoon.');
     try {
       const body = {};
       if (selectedTaskId) body.task_id = selectedTaskId;
@@ -639,11 +1108,13 @@ async function handleCommand() {
       if (d.task_id) selectedTaskId = d.task_id;
       if (d.proposal && d.proposal.task_id) selectedTaskId = d.proposal.task_id;
       await refreshAll();
+      if (d.report) renderMissionReport(d.report);
       const next = (d.next_actions && d.next_actions[0]) ? d.next_actions[0] : 'Self-heal done.';
       const tone = d.ok ? 'idle' : (d.status === 'failed' ? 'error' : 'approval');
       setStatus(d.ok ? 'Self-heal ok.' : 'Self-heal needs action.', tone, next);
-      if (d.run && d.run.results && d.run.results.length) {
-        const last = d.run.results[d.run.results.length-1];
+      const runObj = d.run || d.proposal_run;
+      if (runObj && runObj.results && runObj.results.length) {
+        const last = runObj.results[runObj.results.length-1];
         if (last.payload) { lastOutput = last.payload; renderLastOutput(); }
       }
       speak(next);
@@ -653,7 +1124,7 @@ async function handleCommand() {
   if (lower.startsWith('mission ')) {
     const instruction = text.slice(8).trim();
     document.getElementById('planBtn').disabled = true;
-    setStatus('Mission started...', 'working', 'Planning and running bounded mission.');
+    setStatus('Theek hai, shuru karta hoon...', 'working', 'Step by step dekh raha hoon.');
     try {
       const d = await api('/mission', {method:'POST', body: JSON.stringify({instruction})});
       selectedTaskId = d.task_id;
@@ -661,8 +1132,9 @@ async function handleCommand() {
       const rep = d.repair ? ' Repair plan created.' : '';
       const next = (d.next_actions && d.next_actions[0]) ? d.next_actions[0] : `Status: ${d.status}.`;
       setStatus(d.ok ? 'Mission completed.' : 'Mission paused/failed.', d.ok ? 'idle' : (d.status==='failed'?'error':'approval'), `${next}${rep}`);
-      if (d.run && d.run.results && d.run.results.length) {
-        const last = d.run.results[d.run.results.length-1];
+      const runObj = d.run || d.proposal_run;
+      if (runObj && runObj.results && runObj.results.length) {
+        const last = runObj.results[runObj.results.length-1];
         if (last.payload) { lastOutput = last.payload; renderLastOutput(); }
       }
     } finally { document.getElementById('planBtn').disabled = false; }
@@ -670,7 +1142,7 @@ async function handleCommand() {
   }
   const instruction = lower.startsWith('plan ') ? text.slice(5).trim() : text;
   document.getElementById('planBtn').disabled = true;
-  setStatus('Planning...', 'working', 'Creating task plan in backend.');
+  setStatus('Plan bana raha hoon...', 'working', 'Dekhta hoon kaise karna hai.');
   try {
     const d = await api('/plan', {method:'POST', body: JSON.stringify({instruction})});
     selectedTaskId = d.task_id;
@@ -678,7 +1150,7 @@ async function handleCommand() {
     await refreshAll();
     const src = d.source ? `Planner: ${d.source}${d.model ? ' ('+d.model+')' : ''}. ` : '';
     const ag = d.agent ? `Agent: ${d.agent.title || d.agent.name}. ` : '';
-    setStatus('Plan ready.', 'idle', ag + src + 'Click Run next step.');
+    setStatus('Plan tayyar hai.', 'idle', ag + src + 'Bolo to next step chalaun, ya Control Room se run karo.');
   } finally { document.getElementById('planBtn').disabled = false; }
 }
 async function planTask() { return handleCommand(); }
@@ -754,7 +1226,7 @@ async function patchProposalPlan() {
 }
 async function selfHeal() {
   document.getElementById('selfHealBtn').disabled = true;
-  setStatus('Self-heal running...', 'working', 'Running tests / building patch proposal.');
+  setStatus('Issue dekh raha hoon...', 'working', 'Test karke fix dhundhta hoon.');
   try {
     const body = {};
     // if a failed task is selected, heal that task; else run tests
@@ -763,11 +1235,13 @@ async function selfHeal() {
     if (d.task_id) selectedTaskId = d.task_id;
     if (d.proposal && d.proposal.task_id) selectedTaskId = d.proposal.task_id;
     await refreshAll();
+    if (d.report) renderMissionReport(d.report);
     const next = (d.next_actions && d.next_actions[0]) ? d.next_actions[0] : 'Self-heal done.';
     const tone = d.ok ? 'idle' : (d.status === 'failed' ? 'error' : 'approval');
     setStatus(d.ok ? 'Self-heal ok.' : 'Self-heal needs action.', tone, next);
-    if (d.run && d.run.results && d.run.results.length) {
-      const last = d.run.results[d.run.results.length-1];
+    const runObj = d.run || d.proposal_run;
+    if (runObj && runObj.results && runObj.results.length) {
+      const last = runObj.results[runObj.results.length-1];
       if (last.payload) { lastOutput = last.payload; renderLastOutput(); }
     }
   } finally { document.getElementById('selfHealBtn').disabled = false; }
@@ -776,15 +1250,57 @@ async function approveStep() {
   if (!selectedTask || !selectedTask.awaiting || !selectedTask.awaiting.length) { document.getElementById('actionHint').textContent = 'No pending approval for the selected task.'; return; }
   const stepId = selectedTask.awaiting[0];
   document.getElementById('approveBtn').disabled = true;
-  setStatus('Approving...', 'working', `Verifying lease and executing ${stepId}.`);
+  setStatus('Theek hai, kar raha hoon...', 'working', `${stepId} execute kar raha hoon.`);
   try {
     const d = await api('/approve', {method:'POST', body: JSON.stringify({task_id: selectedTaskId, step_id: stepId})});
     if (d && d.ok) lastOutput = d;
     renderLastOutput();
     await refreshAll();
-    if (d.ok) setStatus('Approved and executed.', 'idle', `${stepId} completed.`);
+    if (d.ok) setStatus('Done.', 'idle', `${stepId} ho gaya.`);
     else setStatus(d.error || d.detail || 'Approval failed.', 'error', 'See audit log.');
   } finally { document.getElementById('approveBtn').disabled = false; }
+}
+async function approveAndContinue() {
+  if (!selectedTask || !selectedTask.awaiting || !selectedTask.awaiting.length) { document.getElementById('actionHint').textContent = 'No pending approval for the selected task.'; return; }
+  const stepId = selectedTask.awaiting[0];
+  document.getElementById('approveContBtn').disabled = true;
+  setStatus('Theek hai, aage badhta hoon...', 'working', `${stepId} ke baad next step dekhunga.`);
+  try {
+    const d = await api('/approve_and_continue', {method:'POST', body: JSON.stringify({task_id: selectedTaskId, step_id: stepId})});
+    const approved = d.approved || {};
+    if (approved.payload) lastOutput = approved.payload;
+    else if (approved.ok) lastOutput = approved;
+    const runObj = d.run || d.patch_proposal_run;
+    if (runObj && runObj.results && runObj.results.length) {
+      const last = runObj.results[runObj.results.length-1];
+      if (last.payload) lastOutput = last.payload;
+    }
+    renderLastOutput();
+    await refreshAll();
+    if (d.report) renderMissionReport(d.report);
+    // Real approval/lease failure (no lease consumed)
+    if (!approved.ok && !approved.lease_id) {
+      setStatus(approved.error || approved.detail || 'Approval failed.', 'error', 'See audit log.');
+      return;
+    }
+    const st = d.status || 'unknown';
+    if (st === 'completed') setStatus('Ho gaya.', 'idle', 'Kaam complete.');
+    else if (st === 'awaiting_approval') setStatus('Ruka hoon — next permission chahiye.', 'approval', 'Aage badhne ke liye approve karo.');
+    else if (st === 'failed') {
+      if (d.patch_proposal && d.patch_proposal.task_id) {
+        selectedTaskId = d.patch_proposal.task_id;
+        await refreshAll();
+        const pr = d.patch_proposal_run || {};
+        const pst = pr.status || 'planned';
+        if (pst === 'awaiting_approval') setStatus('Failed — patch proposal needs approval.', 'approval', 'Review proposal, then Approve + Continue.');
+        else if (pst === 'completed') setStatus('Failed — proposal ran.', 'idle', 'Proposal completed. Review results.');
+        else setStatus('Failed — patch proposal created.', 'error', 'Review patch proposal steps, then Run/Approve.');
+      } else {
+        setStatus('Continued but task failed.', 'error', 'Review output and run Repair/Patch proposal.');
+      }
+    }
+    else setStatus('Approved and continued.', 'idle', `Status: ${st}`);
+  } finally { document.getElementById('approveContBtn').disabled = false; }
 }
 async function rejectStep() {
   if (!selectedTask || !selectedTask.awaiting || !selectedTask.awaiting.length) {
@@ -794,7 +1310,7 @@ async function rejectStep() {
   const stepId = selectedTask.awaiting[0];
   await api('/reject', {method:'POST', body: JSON.stringify({task_id: selectedTaskId, step_id: stepId, reason: 'rejected by user'})});
   await refreshAll();
-  setStatus('Step rejected.', 'error', `${stepId} was rejected by user.`);
+  setStatus('Theek hai, rok diya.', 'idle', `${stepId} abhi execute nahi hoga.`);
 }
 async function toggleKill() {
   const s = await api('/kill_status');
@@ -821,11 +1337,78 @@ function quickArmy() {
   handleCommand();
 }
 
-async function refreshAll() { await loadStatus(); await loadHealth(); await loadBrain(); await loadAgents(); await loadProfile(); await loadTasks(); await loadMemory(); await loadChat(); if (selectedTaskId) { await loadTaskDetail(); await loadEvents(); await loadApproval(); } renderLastOutput(); }
+async function refreshAll() { await loadStatus(); await loadHealth(); await loadBrain(); await loadAgents(); await loadProfile(); await loadTasks(); await loadMemory(); await loadChat(); if (selectedTaskId) { await loadTaskDetail(); await loadEvents(); await loadApproval(); } renderLastOutput(); updateAgentNodes(); }
 document.getElementById('instruction').addEventListener('keydown', (e) => { if (e.key === 'Enter') planTask(); });
 
 document.getElementById('chatInput').addEventListener('keydown', (e) => { if (e.key === 'Enter') sendChat(); });
 if ('serviceWorker' in navigator) { navigator.serviceWorker.register('/sw.js').catch(()=>{}); }
+// 3D neural orb animation
+(function initOrb() {
+  const c = document.getElementById('orbCanvas');
+  if (!c) return;
+  const ctx = c.getContext('2d');
+  const W = c.width, H = c.height, cx = W/2, cy = H/2;
+  const N = 42;
+  const pts = [];
+  for (let i=0;i<N;i++) {
+    const a = Math.random()*Math.PI*2;
+    const b = Math.acos(2*Math.random()-1);
+    const r = 120 + Math.random()*55;
+    pts.push({a:a,b:b,r:r,sp:0.002+Math.random()*0.004,phase:Math.random()*Math.PI*2});
+  }
+  let t = 0;
+  function proj(p, rotY, rotX) {
+    let x = p.r*Math.sin(p.b)*Math.cos(p.a+rotY);
+    let y = p.r*Math.cos(p.b);
+    let z = p.r*Math.sin(p.b)*Math.sin(p.a+rotY);
+    const y2 = y*Math.cos(rotX) - z*Math.sin(rotX);
+    const z2 = y*Math.sin(rotX) + z*Math.cos(rotX);
+    const s = 260/(260+z2);
+    return {x:cx+x*s, y:cy+y2*s, z:z2, s:s};
+  }
+  function frame() {
+    t += 0.008;
+    ctx.clearRect(0,0,W,H);
+    const rotY = t*0.35;
+    const rotX = 0.35 + Math.sin(t*0.4)*0.12;
+    const projected = pts.map(function(p){ return proj(p, rotY, rotX); });
+    for (let i=0;i<projected.length;i++) {
+      for (let j=i+1;j<projected.length;j++) {
+        const dx = projected[i].x-projected[j].x;
+        const dy = projected[i].y-projected[j].y;
+        const d = Math.sqrt(dx*dx+dy*dy);
+        if (d < 95) {
+          const alpha = (1 - d/95) * 0.35 * ((projected[i].s+projected[j].s)/2);
+          ctx.strokeStyle = 'rgba(120,215,255,' + alpha.toFixed(3) + ')';
+          ctx.lineWidth = 0.8;
+          ctx.beginPath(); ctx.moveTo(projected[i].x, projected[i].y); ctx.lineTo(projected[j].x, projected[j].y); ctx.stroke();
+        }
+      }
+    }
+    for (let k=0;k<projected.length;k++) {
+      const p = projected[k];
+      const alpha = 0.35 + ((p.z+180)/360)*0.55;
+      const rad = 1.4 + p.s*1.8;
+      ctx.beginPath(); ctx.arc(p.x,p.y,rad,0,Math.PI*2);
+      ctx.fillStyle = 'rgba(170,235,255,' + alpha.toFixed(3) + ')';
+      ctx.fill();
+      if (p.z > 40) {
+        ctx.beginPath(); ctx.arc(p.x,p.y,rad+2.5,0,Math.PI*2);
+        ctx.fillStyle = 'rgba(140,120,255,' + (alpha*0.18).toFixed(3) + ')';
+        ctx.fill();
+      }
+    }
+    const pulse = 0.5 + Math.sin(t*1.8)*0.2;
+    const g = ctx.createRadialGradient(cx,cy,0,cx,cy,70);
+    g.addColorStop(0, 'rgba(140,245,255,' + (0.10*pulse).toFixed(3) + ')');
+    g.addColorStop(1, 'rgba(140,245,255,0)');
+    ctx.fillStyle = g;
+    ctx.beginPath(); ctx.arc(cx,cy,70,0,Math.PI*2); ctx.fill();
+    requestAnimationFrame(frame);
+  }
+  requestAnimationFrame(frame);
+})();
+
 refreshAll();
 setInterval(refreshAll, 4000);
 </script>

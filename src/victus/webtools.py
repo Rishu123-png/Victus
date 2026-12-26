@@ -147,33 +147,71 @@ def search_pypi(query: str, *, max_results: int = 5) -> list[dict[str, Any]]:
     return results[:max_results]
 
 
+
+def _ddg_search(query: str, *, max_results: int = 5, timeout: int = 15) -> list[dict[str, str]]:
+    # Best-effort general web search (works on normal internet; may fail in restricted sandboxes).
+    try:
+        url = "https://html.duckduckgo.com/html/?" + urllib.parse.urlencode({"q": query})
+        req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT, "Accept": "text/html"})
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
+            page = resp.read(180000).decode("utf-8", errors="ignore")
+        results = []
+        # crude extraction
+        for m in re.finditer(r'<a[^>]+class="result__a"[^>]+href="([^"]+)"[^>]*>(.*?)</a>', page, re.S | re.I):
+            href = html.unescape(m.group(1))
+            title = html.unescape(re.sub(r'<[^>]+>', '', m.group(2))).strip()
+            if not href.startswith("http"):
+                m2 = re.search(r'uddg=([^&]+)', href)
+                if m2:
+                    href = urllib.parse.unquote(m2.group(1))
+            if not href.startswith("http"):
+                continue
+            results.append({"title": title[:200], "url": href, "snippet": ""})
+            if len(results) >= max_results:
+                break
+        return results
+    except Exception:
+        return []
 def search_web(query: str, *, max_results: int = 5, timeout: int = 20) -> dict[str, Any]:
-    """Best-effort search within sandbox-allowed hosts (GitHub/PyPI)."""
+    """Best-effort web search. Tries general web first, falls back to sandbox-allowed hosts."""
     results: list[dict[str, Any]] = []
     errors: list[str] = []
     ql = query.lower()
 
-    # Heuristics
+    # 1) General web (works on laptop/normal internet; may be blocked in restricted sandbox)
     try:
-        if "pypi" in ql or "python package" in ql or "pip " in ql:
-            results.extend(search_pypi(query, max_results=max_results))
-        else:
-            results.extend(search_github_repos(query, max_results=max_results))
+        ddg = _ddg_search(query, max_results=max_results, timeout=min(timeout, 15))
+        if ddg:
+            results.extend(ddg)
     except Exception as e:
-        errors.append(f"github/pypi search: {e}")
+        errors.append(f"web search: {e}")
 
-    # If query looks like python package and github gave nothing useful, try pypi
+    # 2) Fallback to allowed hosts
     if not results:
         try:
-            results.extend(search_pypi(query, max_results=max_results))
+            if "pypi" in ql or "python package" in ql or "pip " in ql:
+                results.extend(search_pypi(query, max_results=max_results))
+            else:
+                results.extend(search_github_repos(query, max_results=max_results))
         except Exception as e:
-            errors.append(f"pypi: {e}")
+            errors.append(f"github/pypi search: {e}")
 
+        if not results:
+            try:
+                results.extend(search_pypi(query, max_results=max_results))
+            except Exception as e:
+                errors.append(f"pypi: {e}")
+
+    source = "web" if results and not errors else ("sandbox_allowed_hosts (github/pypi)" if results else "none")
+    # if ddg worked, it's web
+    if results and not any("github.com" in str(r.get("url","")) or "pypi.org" in str(r.get("url","")) for r in results):
+        source = "web"
+    note = "" if source == "web" else "General web search unavailable in this runtime; searched allowed sources (GitHub/PyPI). On your laptop Victus can search the full web."
     return {
         "query": query,
         "results": results[:max_results],
         "count": len(results[:max_results]),
-        "source": "sandbox_allowed_hosts (github/pypi)",
-        "note": "General web/Google search is not available in this sandbox; Victus searched allowed sources (GitHub/PyPI).",
+        "source": source,
+        "note": note,
         "errors": errors,
     }

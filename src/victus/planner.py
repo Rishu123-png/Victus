@@ -22,6 +22,10 @@ ALLOWED_CAPABILITIES = {
     "command.run",
     "media.render",
     "social.publish",
+    "app.action",
+    "voice.clean",
+    "voice.edit",
+    "voice.route",
 }
 
 
@@ -70,7 +74,68 @@ def rule_plan(instruction: str, *, allowed_capabilities: set[str] | None = None)
     def _can(cap: str) -> bool:
         return cap in allowed
 
-    if lower.startswith("read ") and _can("workspace.read"):
+    voice_clean_prefixes = ("dictate ", "voice clean ", "clean transcript", "clean this:", "transcribe ")
+    if any(lower.startswith(p) for p in voice_clean_prefixes) and _can("voice.clean"):
+        rest = instruction
+        for pfx in voice_clean_prefixes:
+            if lower.startswith(pfx):
+                rest = instruction[len(pfx):].lstrip(" :")
+                break
+        steps = [{"id": "s1", "capability": "voice.clean", "resource": "voice:dictation", "input": {"text": rest}}]
+    elif lower.startswith("voice route ") and _can("voice.route"):
+        steps = [{"id": "s1", "capability": "voice.route", "resource": "voice:dictation", "input": {"text": instruction[len("voice route "):].strip()}}]
+    elif "::" in instruction and any(w in lower.split("::", 1)[0] for w in ("shorter", "longer", "bullet", "formal", "friendlier", "polite", "heading", "title", "summar")) and _can("voice.edit"):
+        left, right = instruction.split("::", 1)
+        steps = [{"id": "s1", "capability": "voice.edit", "resource": "voice:selected-text", "input": {"instruction": left.strip(), "text": right.strip()}}]
+    elif any(lower.startswith(pfx) for pfx in ("make this shorter:", "make this longer:", "make this formal:", "make this friendlier:", "turn this into bullets:")) and _can("voice.edit"):
+        left, right = instruction.split(":", 1)
+        steps = [{"id": "s1", "capability": "voice.edit", "resource": "voice:selected-text", "input": {"instruction": left.strip(), "text": right.strip()}}]
+    elif lower in {"list windows", "show windows", "windows"} and _can("app.action"):
+        steps = [{"id": "s1", "capability": "app.action", "resource": "app:desktop", "input": {"action": "list_windows", "args": {}}}]
+    elif lower in {"screenshot", "take screenshot", "screen capture"} and _can("app.action"):
+        steps = [{"id": "s1", "capability": "app.action", "resource": "app:screen", "input": {"action": "screenshot", "args": {}}}]
+    elif lower in {"screen info", "screen size"} and _can("app.action"):
+        steps = [{"id": "s1", "capability": "app.action", "resource": "app:screen", "input": {"action": "screen_info", "args": {}}}]
+    elif lower.startswith("open ") and _can("app.action") and not lower.startswith("open file "):
+        target = instruction[5:].strip()
+        target_lower = target.lower()
+        url_shortcuts = {
+            "github": "https://github.com",
+            "youtube": "https://www.youtube.com",
+            "google": "https://www.google.com",
+            "gmail": "https://mail.google.com",
+            "chatgpt": "https://chatgpt.com",
+        }
+        if target_lower.startswith(("http://", "https://")):
+            steps = [{"id": "s1", "capability": "app.action", "resource": "app:url", "input": {"action": "open_url", "args": {"url": target}}}]
+        elif target_lower in url_shortcuts:
+            steps = [{"id": "s1", "capability": "app.action", "resource": "app:url", "input": {"action": "open_url", "args": {"url": url_shortcuts[target_lower]}}}]
+        elif "." in target_lower and " " not in target_lower and not any(target_lower.endswith(ext) for ext in (".py",".md",".txt",".json",".toml",".html",".js",".ts",".css",".yml",".yaml",".exe",".lnk")):
+            # domain-like target, e.g. github.com/foo
+            url = "https://" + target
+            steps = [{"id": "s1", "capability": "app.action", "resource": "app:url", "input": {"action": "open_url", "args": {"url": url}}}]
+        elif target and not any(target_lower.endswith(ext) for ext in (".py",".md",".txt",".json",".toml",".html",".js",".ts",".css",".yml",".yaml")):
+            steps = [{"id": "s1", "capability": "app.action", "resource": f"app:{target}", "input": {"action": "open_app", "args": {"app": target}}}]
+        elif _can("workspace.read"):
+            steps = [{"id": "s1", "capability": "workspace.read", "resource": f"workspace:{target}", "input": {"path": target}}]
+        else:
+            steps = [{"id": "s1", "capability": "app.action", "resource": f"app:{target}", "input": {"action": "open_app", "args": {"app": target}}}]
+    elif lower.startswith("focus ") and _can("app.action"):
+        title = instruction.split(" ", 1)[1].strip() if " " in instruction else ""
+        title = title.removeprefix("window ").strip()
+        steps = [{"id": "s1", "capability": "app.action", "resource": "app:desktop", "input": {"action": "focus_window", "args": {"title": title}}}]
+    elif lower.startswith("hotkey ") and _can("app.action"):
+        keys = instruction.split(" ", 1)[1].strip().lower()
+        steps = [{"id": "s1", "capability": "app.action", "resource": "app:desktop", "input": {"action": "hotkey", "args": {"keys": keys}}}]
+    elif lower.startswith("type ") and _can("app.action") and "::" in instruction:
+        # format: type <title>::<text>  OR type :: <text>
+        rest = instruction.split(" ", 1)[1]
+        title, text = rest.split("::", 1)
+        args = {"text": text}
+        if title.strip():
+            args["title"] = title.strip()
+        steps = [{"id": "s1", "capability": "app.action", "resource": "app:desktop", "input": {"action": "type_text", "args": args}}]
+    elif lower.startswith("read ") and _can("workspace.read"):
         path = instruction[5:].strip()
         steps = [{"id": "s1", "capability": "workspace.read", "resource": f"workspace:{path}", "input": {"path": path}}]
     elif (lower.startswith("list ") or lower == "list") and _can("workspace.list"):
