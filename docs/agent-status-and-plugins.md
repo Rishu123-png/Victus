@@ -113,3 +113,30 @@ Victus me ab yeh bhi installed hai:
 - **Brightness**: `set_brightness` action (Windows WMI, laptop monitors par; 0–100, approval-gated).
 - **PC care extra**: system status me temp-folder junk ka size bhi report hota hai
   (Victus auto-delete nahi karta — sirf batata hai).
+
+## Advanced round 3 — khud se develop hone wala brain (brain_dev.py)
+
+Victus ka brain ab apne experiences se khud seekhta hai:
+
+1. **Experiences yaad** — har completed/failed task (instruction, agent,
+   capabilities, failures) `data/brain_learning.json` me record hota hai
+   (task terminal hone par auto-reflect hota hai).
+2. **Patterns → proposals** — "Brain Reflect" (dashboard button, chat:
+   `brain reflect karo`, ya `POST /brain/reflect`) experiences scan karke
+   development proposals banata hai:
+   - baar-baar aane wala kaam (≥3 baar) → **macro** proposal,
+   - baar-baar failure (≥2 baar) → **reliability hint** proposal,
+   - sabse zyada use hone wala agent (≥5) → **routing hint** proposal.
+3. **Approval se apply** — `POST /brain/apply {proposal_id}`. Apply sirf
+   memory/hints/macros save karta hai. **Source code kabhi silently change
+   nahi hota** — code changes ke liye purana patch-proposal flow hi hai.
+4. **Few-shot seekhna** — successful purane plans planner ko context me milte
+   hain (`brain_learned=`), isliye planning khud-be-khud behtar hoti hai.
+   LLM weights train nahi hote — imaandari se yehi sach hai.
+5. **Chat se seekhna** — "mera naam Rishu hai" → naam profile me save
+   (greeting personal ho jati hai); "meri pasandida X hai" / "hamesha ..."
+   → preference; "aise nahi, aise karo: ..." → correction hint.
+6. **Report** — chat: `kya seekha hai tumne`; API: `GET /brain/learning`
+   (stage, success rate, capability reliability, hints/macros/proposals);
+   dashboard Brain panel me ek chhoti learning line. Future fine-tune ke
+   liye `GET /brain/training-data` successful (instruction → plan) pairs deta hai.

@@ -8,7 +8,7 @@ import re
 from dataclasses import dataclass
 from typing import Any, Mapping
 
-from . import agents, app_control, commands, mcp, planner, reminders, skills, system_info, tasks, voice, weather, webtools, workspace
+from . import agents, app_control, brain_dev, commands, mcp, planner, reminders, skills, system_info, tasks, voice, weather, webtools, workspace
 from .approval import MemoryLeaseLedger, SQLiteLeaseLedger, make_lease
 from .config import find_config, load_config
 from .events import EventStore, open_db
@@ -313,6 +313,7 @@ class VictusService:
             "local_first": provider_name != "groq",
             "config_source": "env+runtime+toml",
             "runtime_config_path": self._brain_config_path(),
+            "brain_learn": self._brain_learn_summary(),
             "runtime_config": {k:v for k,v in runtime.items() if k != "api_key"},
         }
 
@@ -678,6 +679,9 @@ class VictusService:
         mem = self.recent_memory(instruction, limit=3)
         mem_context = json.dumps(mem, ensure_ascii=False)[:1500] if mem else ""
         ctx = "profile=" + self.profile_context() + (" memory=" + mem_context if mem_context else "")
+        _learned = self._brain_learned_context(instruction)
+        if _learned:
+            ctx += " brain_learned=" + _learned
         plan = planner.make_plan(
             instruction,
             gateway=gw,
@@ -916,6 +920,7 @@ class VictusService:
                     "- For security topics, give defensive/ethical guidance only.\n"
                     "- If the user asks to do something risky, explain simply and take the safe approved path.\n\n"
                     f"{picked_skills}\n\n"
+f"Brain learned (khud seekha hua): {self._brain_learned_context(msg)[:800]}\n"
                     f"User name: {profile.get('user_name','Boss')}\n"
                     f"Project profile: {json.dumps(profile, ensure_ascii=False)[:1200]}\n"
                     f"Recent memory: {json.dumps(mem, ensure_ascii=False)[:1200]}\n"
@@ -960,6 +965,49 @@ class VictusService:
                     reply = "\n".join(lines)
                 self.remember("chat_assistant", f"assistant: {reply[:1000]}", source="chat", task_id=task_id)
                 return {"reply": reply, "mode": "security_scan", "scan": scan}
+            except Exception:
+                pass
+
+        # Brain development: kya seekha / khud ko develop karo / preference sikhao
+        if any(w in lower for w in ("kya seekha", "kya sikha", "tumne kya seekha", "brain ne kya seekha", "seekha kya hai")):
+            try:
+                rep = self.brain_learning_report()
+                reply = (
+                    f"Boss, mera brain abhi is stage par hai: {rep.get('stage')}.\n"
+                    f"- Experiences (yaad kiye hue kaam): {rep.get('experiences')} (success rate {rep.get('success_rate_pct')}%)\n"
+                    f"- Seekhe hue hints: {rep.get('hints')} · Preferences: {rep.get('preferences')} · Macros: {rep.get('macros')}\n"
+                    f"- Pending development proposals: {rep.get('pending_proposals')} — 'brain reflect karo' bolo to naye proposals banenge; apply tumhari approval se hoga.\n"
+                    f"{rep.get('stage_note', '')}"
+                )
+                self.remember("chat_assistant", f"assistant: {reply[:1000]}", source="chat", task_id=task_id)
+                return {"reply": reply, "mode": "brain_learning", "learning": rep}
+            except Exception:
+                pass
+
+        if any(w in lower for w in ("khud ko develop", "brain develop", "apne aap ko develop", "khud se develop", "brain ko update karo", "brain update karo", "self develop", "develop yourself", "brain reflect")):
+            try:
+                out = self.brain_reflect()
+                props = out.get("proposals") or []
+                if props:
+                    lines = [f"Brain reflect kiya. {len(props)} development proposal(s) ready hain — apply karne ke liye proposal id ke saath /brain/apply chalao (tumhari approval bina kuch apply nahi hoga):"]
+                    for pr in props[:5]:
+                        lines.append(f"- [{pr.get('id')}] {pr.get('title')}")
+                    reply = "\n".join(lines)
+                else:
+                    reply = "Brain reflect kiya — abhi koi naya pattern nahi mila. Aur kaam karwao boss, brain seekhega aur patterns banayega."
+                self.remember("chat_assistant", f"assistant: {reply[:1000]}", source="chat", task_id=task_id)
+                return {"reply": reply, "mode": "brain_develop", "brain": out}
+            except Exception:
+                pass
+
+        _pref = brain_dev.extract_preference(msg)
+        if _pref:
+            try:
+                _kind, _text = _pref
+                self.brain_learn_from_chat(_kind, _text)
+                reply = f"Yaad kar liya boss — {_text} Ab isko hamesha dhyan rakhunga."
+                self.remember("chat_assistant", f"assistant: {reply[:1000]}", source="chat", task_id=task_id)
+                return {"reply": reply, "mode": "brain_learn_pref", "learned": {"kind": _kind, "text": _text}}
             except Exception:
                 pass
 
@@ -1524,7 +1572,116 @@ class VictusService:
             "failures": [str((e.payload or {}).get('error') or (e.payload or {}).get('reason') or e.type)[:200] for e in failures[-5:]],
             "suggestion": "review failed step and propose safe patch/test fix" if failures else "keep pattern; consider automating similar task",
         }
+        try:
+            _agent = ""
+            for _e in evs:
+                if _e.type == "task.created":
+                    _agent = str((_e.payload or {}).get("agent") or "")
+                    break
+            self.brain_record_experience(
+                instruction=st.instruction,
+                agent=_agent,
+                capabilities=[s.capability for s in st.steps],
+                status=st.status.value,
+                failures=lesson.get("failures") or [],
+                source="task",
+            )
+        except Exception:
+            pass
         return self.record_lesson(lesson)
+
+    # --- Brain development: khud se seekhna (safe, approval-gated) ---
+    def _brain_learning_path(self) -> str:
+        root = self.workspace_root or os.getcwd()
+        d = os.path.join(root, "data")
+        os.makedirs(d, exist_ok=True)
+        return os.path.join(d, "brain_learning.json")
+
+    def _brain_store_load(self) -> dict[str, Any]:
+        return brain_dev.load_store(self._brain_learning_path())
+
+    def _brain_store_save(self, store: dict[str, Any]) -> None:
+        brain_dev.save_store(self._brain_learning_path(), store)
+
+    def brain_record_experience(self, *, instruction: str, agent: str = "", capabilities: list[str] | None = None,
+                                status: str = "completed", failures: list[str] | None = None,
+                                source: str = "task") -> dict[str, Any]:
+        store = self._brain_store_load()
+        exp = brain_dev.record_experience(store, instruction=instruction, agent=agent,
+                                          capabilities=capabilities, status=status,
+                                          failures=failures, source=source)
+        self._brain_store_save(store)
+        return exp
+
+    def _brain_learned_context(self, instruction: str) -> str:
+        try:
+            return brain_dev.planner_context(self._brain_store_load(), instruction)
+        except Exception:
+            return ""
+
+    def _brain_learn_summary(self) -> dict[str, Any]:
+        try:
+            rep = brain_dev.learning_report(self._brain_store_load())
+            return {"stage": rep["stage"], "experiences": rep["experiences"],
+                    "pending_proposals": rep["pending_proposals"], "macros": rep["macros"],
+                    "hints": rep["hints"]}
+        except Exception:
+            return {"stage": "1 · Shuruaat", "experiences": 0, "pending_proposals": 0, "macros": 0, "hints": 0}
+
+    def brain_learning_report(self) -> dict[str, Any]:
+        try:
+            return brain_dev.learning_report(self._brain_store_load(), lessons_count=len(self._load_lessons()))
+        except Exception as e:
+            return {"stage": "1 · Shuruaat", "experiences": 0, "error": str(e)}
+
+    def brain_reflect(self) -> dict[str, Any]:
+        """Brain khud reflect kare: experiences se patterns -> proposals (apply approval se)."""
+        store = self._brain_store_load()
+        created = brain_dev.make_proposals(store)
+        self._brain_store_save(store)
+        pending = [p for p in store["proposals"] if p.get("status") == "proposed"]
+        return {"ok": True, "new_proposals": created, "proposals": pending,
+                "learning": self.brain_learning_report()}
+
+    def _brain_mirror_preference(self, text: str) -> None:
+        try:
+            prof = self.get_profile()
+            prefs = list(prof.get("preferences") or [])
+            if text not in prefs:
+                prefs.append(text)
+            patch: dict[str, Any] = {"preferences": prefs[-50:]}
+            m = re.match(r"User ka naam (.+?) hai$", text)
+            if m:
+                patch["user_name"] = m.group(1).strip()
+            self.update_profile(patch)
+        except Exception:
+            pass
+
+    def brain_apply(self, proposal_id: str) -> dict[str, Any]:
+        """User approval ke baad hi apply. Sirf memory/hints/macros save hote hain."""
+        store = self._brain_store_load()
+        p = brain_dev.apply_proposal(store, proposal_id)
+        if p is None:
+            return {"ok": False, "error": f"proposal nahi mila: {proposal_id}"}
+        self._brain_store_save(store)
+        pref_text = (p.get("payload") or {}).get("preference_text")
+        if pref_text:
+            self._brain_mirror_preference(str(pref_text))
+        return {"ok": True, "proposal": p, "learning": self.brain_learning_report()}
+
+    def brain_learn_from_chat(self, kind: str, text: str) -> dict[str, Any]:
+        store = self._brain_store_load()
+        if kind == "preference":
+            brain_dev.record_preference(store, text)
+        else:
+            brain_dev.record_hint(store, text, source="chat")
+        self._brain_store_save(store)
+        if kind == "preference":
+            self._brain_mirror_preference(text)
+        return {"kind": kind, "text": text}
+
+    def brain_training_data(self) -> list[dict[str, Any]]:
+        return brain_dev.training_data(self._brain_store_load())
 
     def propose_self_upgrade(self) -> dict[str, Any]:
         # Safe: creates a proposal only. No silent self-modification.
@@ -1533,10 +1690,16 @@ class VictusService:
         for l in lessons:
             for f in (l.get("failures") or []):
                 failure_notes.append(str(f)[:200])
+        try:
+            _bd = self.brain_reflect()
+            _brain_props = [p.get("title") for p in (_bd.get("proposals") or [])][:5]
+        except Exception:
+            _brain_props = []
         note = {
             "goal": "self upgrade: review recent lessons and improve reliability",
             "lessons": lessons[:5],
             "failure_notes": failure_notes[:10],
+            "brain_proposals": _brain_props,
             "next": "Use patch proposal / repair flow with approval before applying any code change.",
         }
         self.record_lesson({"instruction": note["goal"], "status": "proposed", "summary": "self-upgrade proposal created", "failures": failure_notes[:5], "suggestion": note["next"]})

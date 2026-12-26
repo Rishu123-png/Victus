@@ -175,6 +175,10 @@ class Handler(BaseHTTPRequestHandler):
                 return _json(self, 200, {"killed": is_killed(self.svc.db_path)})
             if parsed.path == "/brain/detect":
                 return _json(self, 200, self.svc.brain_detect())
+            if parsed.path == "/brain/learning":
+                return _json(self, 200, self.svc.brain_learning_report())
+            if parsed.path == "/brain/training-data":
+                return _json(self, 200, {"examples": self.svc.brain_training_data()})
             if parsed.path == "/agents/status":
                 return _json(self, 200, self.svc.agents_status())
             if parsed.path == "/reminders":
@@ -334,6 +338,10 @@ class Handler(BaseHTTPRequestHandler):
             if parsed.path == "/brain/test":
                 prompt = str(body.get("prompt") or "Reply with exactly: VICTUS_OK")
                 return _json(self, 200, self.svc.test_brain(prompt))
+            if parsed.path == "/brain/reflect":
+                return _json(self, 200, self.svc.brain_reflect())
+            if parsed.path == "/brain/apply":
+                return _json(self, 200, self.svc.brain_apply(str(body.get("proposal_id") or body.get("id") or "")))
             if parsed.path == "/run":
                 return _json(self, 200, self.svc.run_next(str(body["task_id"])))
             if parsed.path == "/run_auto":

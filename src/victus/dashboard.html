@@ -404,8 +404,10 @@
     <button type="button" class="action" onclick="presetOllama()">Ollama preset</button>
     <button type="button" class="action primary" onclick="saveBrain()">Save</button>
     <button type="button" class="action" onclick="testBrain()">Test</button>
+    <button type="button" class="action" onclick="reflectBrain()">Brain Reflect</button>
   </div>
   <div id="brainTestResult">Brain abhi test nahi hua.</div>
+  <div id="brainLearnLine" class="note">Brain learning: —</div>
 
   <h3>Voice wale shabd</h3>
   <p class="note">Naam/words jo Victus hamesha sahi spell kare. Comma se alag likho.</p>
@@ -892,6 +894,16 @@ function presetOllama() {
   $('brainTimeout').value = '120'; $('brainTimeout').dataset.touched = '1';
   $('brainTestResult').textContent = 'Ollama preset set hai. Ab Save dabao, phir Test.';
 }
+async function reflectBrain() {
+  try {
+    const r = await api('/brain/reflect', {}, 15000);
+    const pending = ((r && r.proposals) || []).length;
+    $('brainTestResult').textContent = pending
+      ? 'Brain ne khud seekha: ' + pending + ' naye development proposals mile. Chat me "kya seekha" bolkar dekho.'
+      : 'Brain reflect done — abhi koi naya pattern nahi. Aur kaam karwao, brain seekhega.';
+    loadBrain();
+  } catch (e) { $('brainTestResult').textContent = 'Brain reflect fail: ' + (e.message || e); }
+}
 async function loadBrain() {
   try {
     const b = await api('/brain', undefined, 15000);
@@ -905,6 +917,7 @@ async function loadBrain() {
       ? 'Brain ON · ' + (b.model || b.resolved_model || 'local model')
       : 'Brain OFF · local mode';
     if (b.gateway_ready) $('brainTestResult').textContent = 'Brain ready hai: ' + (b.model || '');
+    if (b.brain_learn && $('brainLearnLine')) $('brainLearnLine').textContent = 'Brain learning: ' + b.brain_learn.stage + ' · ' + b.brain_learn.experiences + ' experiences seekhe · ' + b.brain_learn.pending_proposals + ' proposals pending';
     try {
       const d = await api('/brain/detect', undefined, 8000);
       if (d) $('orbSub').textContent = d.reachable
