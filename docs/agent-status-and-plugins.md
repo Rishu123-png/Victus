@@ -140,3 +140,27 @@ Victus ka brain ab apne experiences se khud seekhta hai:
    (stage, success rate, capability reliability, hints/macros/proposals);
    dashboard Brain panel me ek chhoti learning line. Future fine-tune ke
    liye `GET /brain/training-data` successful (instruction → plan) pairs deta hai.
+
+## Advanced round 4 — Self-Brain: Victus apna brain khud banata hai (self_brain.py)
+
+Ab Victus ke paas **apna khud ka trainable brain** hai (Ollama se alag):
+
+- **Banana khud se**: `POST /brain/build`, dashboard "Brain Banao" button,
+  ya chat *"apna brain banao"* → Victus apne experiences + 45 seed examples
+  par ek Naive Bayes classifier train karta hai (agent pehchanna +
+  pehla capability pehchanna), khud ko holdout data par test karta hai,
+  accuracy measure karke `data/self_brain.json` me version save karta hai.
+- **Status**: `GET /brain/self`, chat *"tumhara brain kitna smart hai"*,
+  dashboard Brain panel me self-brain line (version · accuracy · samples).
+- **Evolve**: chat *"brain evolve karo"* / `POST /brain/evolve` →
+  pehle reflect (patterns/proposals), phir brain rebuild — before/after
+  accuracy report ke saath. History har version ki save rehti hai.
+- **Auto-retrain**: har 10 naye experiences par brain khud-be-khud retrain
+  ho jata hai (source="auto") — use badhega to brain banta rahega.
+- **Use**: rule-routing kamzor ho (koi strong keyword na mile) aur
+  self-brain ≥0.5 confidence se agent bataye, to wahi agent route hota hai;
+  ≥0.65 par strong win. Gateway planner ko bhi `self_brain_suggestion:`
+  context me milta hai.
+- **Imaandari**: ye chhota offline brain hai (tez pehchan ke liye), Ollama
+  bada LLM sochne ke liye. Source code kabhi auto-change nahi hota — sirf
+  brain ke weights (JSON) bante hain, purana version history me safe.

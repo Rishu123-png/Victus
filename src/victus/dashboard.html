@@ -405,9 +405,11 @@
     <button type="button" class="action primary" onclick="saveBrain()">Save</button>
     <button type="button" class="action" onclick="testBrain()">Test</button>
     <button type="button" class="action" onclick="reflectBrain()">Brain Reflect</button>
+    <button type="button" class="action primary" onclick="buildBrain()">Brain Banao</button>
   </div>
   <div id="brainTestResult">Brain abhi test nahi hua.</div>
   <div id="brainLearnLine" class="note">Brain learning: —</div>
+  <div id="selfBrainLine" class="note">Self-Brain: abhi nahi bana — "Brain Banao" dabao.</div>
 
   <h3>Voice wale shabd</h3>
   <p class="note">Naam/words jo Victus hamesha sahi spell kare. Comma se alag likho.</p>
@@ -894,6 +896,13 @@ function presetOllama() {
   $('brainTimeout').value = '120'; $('brainTimeout').dataset.touched = '1';
   $('brainTestResult').textContent = 'Ollama preset set hai. Ab Save dabao, phir Test.';
 }
+async function buildBrain() {
+  try {
+    const r = await api('/brain/build', {}, 15000);
+    $('brainTestResult').textContent = 'Self-Brain ban gaya: v' + (r.version || 0) + ' · accuracy ' + (r.agent_accuracy_pct || 0) + '% · ' + (r.samples || 0) + ' samples par khud train hua.';
+    loadBrain();
+  } catch (e) { $('brainTestResult').textContent = 'Brain banao fail: ' + (e.message || e); }
+}
 async function reflectBrain() {
   try {
     const r = await api('/brain/reflect', {}, 15000);
@@ -918,6 +927,7 @@ async function loadBrain() {
       : 'Brain OFF · local mode';
     if (b.gateway_ready) $('brainTestResult').textContent = 'Brain ready hai: ' + (b.model || '');
     if (b.brain_learn && $('brainLearnLine')) $('brainLearnLine').textContent = 'Brain learning: ' + b.brain_learn.stage + ' · ' + b.brain_learn.experiences + ' experiences seekhe · ' + b.brain_learn.pending_proposals + ' proposals pending';
+    if ($('selfBrainLine')) $('selfBrainLine').textContent = (b.self_brain && b.self_brain.built) ? ('Self-Brain (khud bana hua): v' + b.self_brain.version + ' · accuracy ' + b.self_brain.agent_accuracy_pct + '% · ' + b.self_brain.samples + ' samples') : 'Self-Brain: abhi nahi bana — "Brain Banao" dabao, Victus khud banayega.';
     try {
       const d = await api('/brain/detect', undefined, 8000);
       if (d) $('orbSub').textContent = d.reachable

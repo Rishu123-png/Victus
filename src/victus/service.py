@@ -8,7 +8,7 @@ import re
 from dataclasses import dataclass
 from typing import Any, Mapping
 
-from . import agents, app_control, brain_dev, commands, mcp, planner, reminders, skills, system_info, tasks, voice, weather, webtools, workspace
+from . import agents, app_control, brain_dev, self_brain, commands, mcp, planner, reminders, skills, system_info, tasks, voice, weather, webtools, workspace
 from .approval import MemoryLeaseLedger, SQLiteLeaseLedger, make_lease
 from .config import find_config, load_config
 from .events import EventStore, open_db
@@ -314,6 +314,7 @@ class VictusService:
             "config_source": "env+runtime+toml",
             "runtime_config_path": self._brain_config_path(),
             "brain_learn": self._brain_learn_summary(),
+            "self_brain": self._self_brain_summary(),
             "runtime_config": {k:v for k,v in runtime.items() if k != "api_key"},
         }
 
@@ -673,6 +674,27 @@ class VictusService:
         store = self.store()
         task_id = new_id("task")
         agent = agents.route_instruction(instruction)
+        _sb = self._self_brain_suggest(instruction)
+        _low_sb = instruction.lower()
+        _has_signal = any(w in _low_sb for w in (
+            "timer", "remind", "yaad dila", "yaad karna", "mausam", "weather", "clipboard",
+            "system status", "pc status", "laptop status", "system info", "battery batao",
+            "ram kitna", "storage batao", "disk batao", "cpu batao", "uptime batao", "youtube",
+            "lock my", "lock pc", "pc lock", "laptop lock",
+        )) or _low_sb.startswith((
+            "read ", "list", "write ", "run ", "edit ", "patch ", "fix ", "refactor ",
+            "search ", "open ", "focus ", "type ", "press ", "dictate", "transcribe",
+        ))
+        _sb_conf = float(_sb.get("agent_conf") or 0) if _sb else 0.0
+        _sb_wins = bool(_sb) and _sb.get("agent") not in (None, "") and _sb.get("agent") != agent.name and (
+            _sb_conf >= 0.65
+            or (_sb_conf >= 0.5 and agent.name in ("boss", "coding") and not _has_signal)
+        )
+        if _sb_wins:
+            try:
+                agent = agents.AGENTS[_sb["agent"]]
+            except Exception:
+                pass
         store.append(id=new_id("ev"), type="task.created", at=now(), actor="cli", task_id=task_id,
                      payload={"instruction": instruction, "origin": "text", "agent": agent.name})
         gw, model = self.build_gateway()
@@ -682,6 +704,8 @@ class VictusService:
         _learned = self._brain_learned_context(instruction)
         if _learned:
             ctx += " brain_learned=" + _learned
+        if _sb:
+            ctx += f" self_brain_suggestion: agent={_sb['agent']} (conf {float(_sb.get('agent_conf') or 0):.2f}), top_capability={_sb.get('capability', '')}"
         plan = planner.make_plan(
             instruction,
             gateway=gw,
@@ -965,6 +989,53 @@ f"Brain learned (khud seekha hua): {self._brain_learned_context(msg)[:800]}\n"
                     reply = "\n".join(lines)
                 self.remember("chat_assistant", f"assistant: {reply[:1000]}", source="chat", task_id=task_id)
                 return {"reply": reply, "mode": "security_scan", "scan": scan}
+            except Exception:
+                pass
+
+        # Self-Brain: Victus apna brain khud banata hai
+        if any(w in lower for w in ("apna brain banao", "brain banao", "brain build karo", "self brain banao", "apna dimaag banao")):
+            try:
+                st = self.build_self_brain(source="chat")
+                reply = (
+                    f"Brain bana diya boss — maine khud train karke banaya hai!\n"
+                    f"- Self-Brain version: v{st.get('version')} ({st.get('samples')} samples: {st.get('experience_samples')} tumhare kaam se + {st.get('seed_samples')} seed examples)\n"
+                    f"- Khud ko test kiya: agent pehchan {st.get('agent_accuracy_pct')}% sahi, pehla step (capability) {st.get('capability_accuracy_pct')}% sahi\n"
+                    f"- Ab ye brain anjaan instructions par bhi sahi agent batayega. Aur kaam karwaoge to ye khud-be-khud retrain hoga."
+                )
+                self.remember("chat_assistant", f"assistant: {reply[:1000]}", source="chat", task_id=task_id)
+                return {"reply": reply, "mode": "brain_build", "self_brain": st}
+            except Exception:
+                pass
+
+        if any(w in lower for w in ("brain evolve karo", "evolve karo", "khud ko evolve", "brain ko evolve")):
+            try:
+                out = self.evolve_brain()
+                b, a = out.get("before") or {}, out.get("after") or {}
+                reply = (
+                    f"Brain evolve kar diya boss.\n"
+                    f"- Pehle: v{b.get('version')} (accuracy {b.get('agent_accuracy_pct')}%)\n"
+                    f"- Ab: v{a.get('version')} (accuracy {a.get('agent_accuracy_pct')}%, capability {a.get('capability_accuracy_pct')}%, {a.get('samples')} samples)\n"
+                    f"- Reflect se {len((out.get('reflect') or {}).get('proposals') or [])} naye pattern-proposals bhi mile. Brain lagatar khud ko improve kar raha hai."
+                )
+                self.remember("chat_assistant", f"assistant: {reply[:1000]}", source="chat", task_id=task_id)
+                return {"reply": reply, "mode": "brain_evolve", "evolve": out}
+            except Exception:
+                pass
+
+        if any(w in lower for w in ("tumhara brain kitna", "self brain status", "brain kitna smart", "apna brain dikhao")):
+            try:
+                st = self.self_brain_status()
+                if st.get("built"):
+                    reply = (
+                        f"Mera self-brain: v{st.get('version')} · {st.get('samples')} samples par train ({st.get('experience_samples')} experiences + {st.get('seed_samples')} seed)\n"
+                        f"- Accuracy: agent {st.get('agent_accuracy_pct')}%, capability {st.get('capability_accuracy_pct')}%\n"
+                        f"- Last trained: {st.get('trained_at')} ({st.get('source')})\n"
+                        f"Bolna ho to: 'apna brain banao' (phir se train), 'brain evolve karo' (reflect + rebuild)."
+                    )
+                else:
+                    reply = "Abhi mera self-brain nahi bana hai boss. 'apna brain banao' bolo — main khud apna brain train karke bana dunga."
+                self.remember("chat_assistant", f"assistant: {reply[:1000]}", source="chat", task_id=task_id)
+                return {"reply": reply, "mode": "self_brain_status", "self_brain": st}
             except Exception:
                 pass
 
@@ -1611,6 +1682,12 @@ f"Brain learned (khud seekha hua): {self._brain_learned_context(msg)[:800]}\n"
                                           capabilities=capabilities, status=status,
                                           failures=failures, source=source)
         self._brain_store_save(store)
+        try:
+            _st = self.self_brain_status()
+            if len(store["experiences"]) - int(_st.get("trained_on_experiences") or 0) >= 10:
+                self.build_self_brain(source="auto")
+        except Exception:
+            pass
         return exp
 
     def _brain_learned_context(self, instruction: str) -> str:
@@ -1682,6 +1759,83 @@ f"Brain learned (khud seekha hua): {self._brain_learned_context(msg)[:800]}\n"
 
     def brain_training_data(self) -> list[dict[str, Any]]:
         return brain_dev.training_data(self._brain_store_load())
+
+    # --- Self-Brain: Victus apna brain khud banata hai (train + eval + save) ---
+    def _self_brain_path(self) -> str:
+        root = self.workspace_root or os.getcwd()
+        d = os.path.join(root, "data")
+        os.makedirs(d, exist_ok=True)
+        return os.path.join(d, "self_brain.json")
+
+    def _self_brain_dataset(self) -> tuple[list[dict[str, Any]], int]:
+        samples = self_brain.seed_samples()
+        exp_n = 0
+        try:
+            store = self._brain_store_load()
+            seen: dict[str, dict[str, Any]] = {}
+            for e in reversed(store.get("experiences") or []):
+                if e.get("status") != "completed" or not e.get("agent") or not e.get("capabilities"):
+                    continue
+                key = e.get("normalized") or brain_dev.normalize_instruction(e.get("instruction", ""))
+                if key and key not in seen:
+                    seen[key] = {"instruction": e.get("instruction", ""), "agent": e["agent"],
+                                 "capability": e["capabilities"][0], "source": "experience"}
+            exp_samples = list(seen.values())
+            samples += exp_samples
+            exp_n = len(exp_samples)
+        except Exception:
+            pass
+        return samples, exp_n
+
+    def build_self_brain(self, *, source: str = "manual") -> dict[str, Any]:
+        prev = self_brain.load_artifact(self._self_brain_path())
+        samples, _exp_n = self._self_brain_dataset()
+        try:
+            trained_on = len(self._brain_store_load().get("experiences") or [])
+        except Exception:
+            trained_on = 0
+        artifact = self_brain.make_artifact(samples, source=source, trained_on_experiences=trained_on, prev=prev)
+        self_brain.save_artifact(self._self_brain_path(), artifact)
+        st = self.self_brain_status()
+        st["ok"] = True
+        return st
+
+    def self_brain_status(self) -> dict[str, Any]:
+        art = self_brain.load_artifact(self._self_brain_path())
+        if not art:
+            return {"built": False, "version": 0, "samples": 0, "seed_samples": 0, "experience_samples": 0,
+                    "agent_accuracy_pct": 0, "capability_accuracy_pct": 0, "trained_on_experiences": 0, "history": []}
+        return {"built": True, "version": int(art.get("version") or 0), "trained_at": art.get("trained_at", ""),
+                "source": art.get("source", ""), "samples": int(art.get("samples") or 0),
+                "seed_samples": int(art.get("seed_samples") or 0), "experience_samples": int(art.get("experience_samples") or 0),
+                "agent_accuracy_pct": int(art.get("agent_accuracy_pct") or 0),
+                "capability_accuracy_pct": int(art.get("capability_accuracy_pct") or 0),
+                "eval_note": art.get("eval_note", ""), "trained_on_experiences": int(art.get("trained_on_experiences") or 0),
+                "history": art.get("history") or []}
+
+    def _self_brain_summary(self) -> dict[str, Any]:
+        try:
+            st = self.self_brain_status()
+            return {"built": st["built"], "version": st["version"], "agent_accuracy_pct": st["agent_accuracy_pct"],
+                    "samples": st["samples"]}
+        except Exception:
+            return {"built": False, "version": 0, "agent_accuracy_pct": 0, "samples": 0}
+
+    def _self_brain_suggest(self, instruction: str) -> dict[str, Any] | None:
+        try:
+            return self_brain.suggest(self_brain.load_artifact(self._self_brain_path()), instruction)
+        except Exception:
+            return None
+
+    def evolve_brain(self) -> dict[str, Any]:
+        before = self.self_brain_status()
+        reflected = self.brain_reflect()
+        after = self.build_self_brain(source="evolve")
+        return {"ok": True,
+                "before": {"version": before["version"], "agent_accuracy_pct": before["agent_accuracy_pct"]},
+                "after": {"version": after["version"], "agent_accuracy_pct": after["agent_accuracy_pct"],
+                          "capability_accuracy_pct": after["capability_accuracy_pct"], "samples": after["samples"]},
+                "reflect": {"proposals": reflected.get("proposals") or []}, "self_brain": after}
 
     def propose_self_upgrade(self) -> dict[str, Any]:
         # Safe: creates a proposal only. No silent self-modification.
