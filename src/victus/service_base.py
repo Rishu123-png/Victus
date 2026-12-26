@@ -45,7 +45,9 @@ class ServiceBase:
     def _self_brain_suggest(self, instruction: str) -> dict[str, Any] | None:
         raise NotImplementedError
 
-    def build_gateway(self, purpose: str = "planner") -> tuple[Gateway | None, str | None]:
+    def build_gateway(
+        self, purpose: str = "planner", *, complexity: str = "standard", privacy: str = "normal"
+    ) -> tuple[Gateway | None, str | None]:
         raise NotImplementedError
 
     def reflect_task(self, task_id: str) -> dict[str, Any]:

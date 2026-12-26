@@ -10,7 +10,15 @@ from . import (
     agents,
 )
 from .config import find_config, load_config
-from .gateway import Budget, Gateway, GroqProvider, ModelProfile, OpenAICompatibleProvider
+from .gateway import (
+    Budget,
+    Gateway,
+    GroqProvider,
+    ModelProfile,
+    OpenAICompatibleProvider,
+    Provider,
+)
+from .router import Route, Router, host_is_local, is_usable, routes_line
 from .runtime import is_killed
 from .service_base import ServiceBase
 from .service_pc import _load_mcp_configs
@@ -57,6 +65,7 @@ class BrainMixin(ServiceBase):
             "chat_model",
             "planner_model",
             "api_key_env",
+            "routing",
             "timeout_s",
         }
         for k, v in (patch or {}).items():
@@ -79,6 +88,19 @@ class BrainMixin(ServiceBase):
         for k in ("provider", "base_url", "model", "chat_model", "planner_model", "api_key_env"):
             if k in cur and cur[k] is not None:
                 cur[k] = str(cur[k]).strip()
+        if "routing" in cur:
+            _r = cur["routing"] if isinstance(cur["routing"], dict) else {}
+            _clean: dict[str, Any] = {}
+            if "allow_cloud" in _r:
+                _clean["allow_cloud"] = bool(_r["allow_cloud"])
+            if _r.get("prefer") in {"auto", "local", "cloud"}:
+                _clean["prefer"] = str(_r["prefer"])
+            if "vram_budget_mb" in _r:
+                try:
+                    _clean["vram_budget_mb"] = max(256, min(65536, int(_r["vram_budget_mb"])))
+                except Exception:
+                    pass
+            cur["routing"] = _clean
         path = self._brain_config_path()
         os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
         tmp = path + ".tmp"
@@ -120,6 +142,9 @@ class BrainMixin(ServiceBase):
         )
         timeout_s = int(runtime.get("timeout_s") or planner_cfg.get("timeout_s", 60) or 60)
         gw, resolved_model = self.build_gateway()
+        _router = self._router("planner")
+        _snap = _router.snapshot(probe=False)
+        _settings = self._routing_settings()
         return {
             "enabled": enabled,
             "llm_enabled": enabled,
@@ -152,6 +177,15 @@ class BrainMixin(ServiceBase):
                 if str(runtime.get("api_key") or "")
                 else "none"
             ),
+            "routes": _snap,
+            "routes_line": routes_line(
+                _snap,
+                prefer=str(_settings["prefer"]),
+                allow_cloud=bool(_settings["allow_cloud"]),
+            ),
+            "routing": _settings,
+            "route_stats": getattr(self, "_route_stats", None)
+            or {"decisions": 0, "fallbacks": 0, "no_route": 0, "choices": {}},
         }
 
     def test_brain(self, prompt: str = "Reply with exactly: VICTUS_OK") -> dict[str, Any]:
@@ -334,17 +368,15 @@ class BrainMixin(ServiceBase):
             _layers = {}
         return {"agents": out, "platform": plat, "brain_reachable": brain_on, "layers": _layers}
 
-    def build_gateway(self, purpose: str = "planner") -> tuple[Gateway | None, str | None]:
+    def _brain_effective(self, purpose: str) -> dict[str, Any]:
+        """Effective brain settings (env > runtime > toml) — build_gateway ka purana resolution."""
         cfg = self._load_config()
         runtime = self.load_brain_config()
-
-        # Env overrides (easy local-first setup)
         env_base_url = os.environ.get("VICTUS_LLM_BASE_URL", "").strip()
         env_model = os.environ.get("VICTUS_LLM_MODEL", "").strip()
         env_provider = os.environ.get("VICTUS_LLM_PROVIDER", "").strip()
         env_api_key = os.environ.get("VICTUS_LLM_API_KEY", "").strip()
         env_enabled = os.environ.get("VICTUS_LLM_ENABLED", "").strip().lower()
-
         planner_cfg = dict(cfg.planner) if cfg and cfg.planner else {}
         enabled = bool(planner_cfg.get("enabled", False))
         if "enabled" in runtime:
@@ -355,7 +387,6 @@ class BrainMixin(ServiceBase):
             enabled = False
         if env_base_url or env_model:
             enabled = True
-
         provider_name = env_provider or str(
             runtime.get("provider") or planner_cfg.get("provider", "openai_compatible")
         )
@@ -383,8 +414,6 @@ class BrainMixin(ServiceBase):
             or str(runtime.get("api_key") or "")
         )
         timeout_s = float(runtime.get("timeout_s") or planner_cfg.get("timeout_s", 60))
-
-        # Backward-compatible fallback: pick a planning model name from catalogue
         if not model_id and cfg and cfg.models:
             enabled_models = [m for m in cfg.models if m.get("enabled", True)]
             chosen = None
@@ -397,25 +426,263 @@ class BrainMixin(ServiceBase):
                 chosen = enabled_models[0]
             if chosen:
                 model_id = str(chosen.get("id", ""))
+        return {
+            "cfg": cfg,
+            "runtime": runtime,
+            "enabled": enabled,
+            "provider": provider_name,
+            "base_url": base_url,
+            "model": model_id,
+            "api_key": api_key,
+            "api_key_env": api_key_env,
+            "timeout_s": timeout_s,
+        }
 
-        if not enabled:
-            return None, model_id or None
-
+    def _routing_settings(self) -> dict[str, Any]:
+        """Router policy: runtime routing dict + env overrides (env jeetta hai)."""
+        runtime = self.load_brain_config()
+        _routing_raw = runtime.get("routing")
+        routing: dict[str, Any] = _routing_raw if isinstance(_routing_raw, dict) else {}
+        allow_cloud = bool(routing.get("allow_cloud", False))
+        env_cloud = os.environ.get("VICTUS_ROUTER_ALLOW_CLOUD", "").strip().lower()
+        if env_cloud in {"1", "true", "yes", "on"}:
+            allow_cloud = True
+        elif env_cloud in {"0", "false", "no", "off"}:
+            allow_cloud = False
+        prefer = (
+            str(os.environ.get("VICTUS_ROUTER_PREFER", "") or routing.get("prefer", "auto"))
+            .strip()
+            .lower()
+        )
+        if prefer not in {"auto", "local", "cloud"}:
+            prefer = "auto"
         try:
-            if provider_name == "groq":
-                # Optional legacy adapter; only used when explicitly configured.
-                key = api_key or os.environ.get("GROQ_API_KEY", "")
-                provider: OpenAICompatibleProvider = GroqProvider(key, timeout=timeout_s)
-            else:
-                provider = OpenAICompatibleProvider(
-                    base_url=base_url,
-                    api_key=api_key,
-                    timeout=timeout_s,
-                    provider_name=provider_name,
-                )
+            vram = int(routing.get("vram_budget_mb", 4096))
         except Exception:
-            return None, model_id or None
+            vram = 4096
+        env_vram = os.environ.get("VICTUS_ROUTER_VRAM_BUDGET_MB", "").strip()
+        if env_vram:
+            try:
+                vram = int(env_vram)
+            except ValueError:
+                pass
+        return {
+            "allow_cloud": allow_cloud,
+            "prefer": prefer,
+            "vram_budget_mb": max(256, min(65536, vram)),
+        }
 
+    def _model_routes(self, purpose: str, eff: dict[str, Any]) -> list[Route]:
+        """Registry: primary resolved route + enabled catalogue models, deduped."""
+        provider_name = str(eff["provider"])
+        base_url = str(eff["base_url"])
+        model_id = str(eff["model"])
+        timeout_s = float(eff["timeout_s"])
+        primary_kind = (
+            "cloud" if provider_name == "groq" or not host_is_local(base_url) else "local"
+        )
+        routes: list[Route] = [
+            Route(
+                name=f"{primary_kind}/{model_id or 'default'}",
+                provider=provider_name,
+                base_url=base_url,
+                model=model_id,
+                kind=primary_kind,
+                purposes=(),
+                priority=10,
+                api_key_env=str(
+                    eff["api_key_env"] or ("GROQ_API_KEY" if provider_name == "groq" else "")
+                ),
+                timeout_s=timeout_s,
+            )
+        ]
+        cfg = eff["cfg"]
+        purpose_map = {
+            "planning": "planner",
+            "coding": "planner",
+            "routing": "chat",
+            "chat": "chat",
+            "conversation": "chat",
+        }
+        local_base = base_url if primary_kind == "local" else "http://127.0.0.1:11434/v1"
+        _catalogue: list[dict[str, Any]] = list(cfg.models) if cfg else []
+        for m in _catalogue:
+            if not m.get("enabled", True):
+                continue
+            mid = str(m.get("id", "")).strip()
+            if not mid:
+                continue
+            purposes = tuple(
+                sorted(
+                    {
+                        purpose_map[str(u).lower()]
+                        for u in (m.get("use_for") or [])
+                        if str(u).lower() in purpose_map
+                    }
+                )
+            )
+            mprov = str(m.get("provider", "")).lower()
+            mbase = str(m.get("base_url", "") or "")
+            if mprov == "groq" or (mbase and not host_is_local(mbase)):
+                prov = mprov or "groq"
+                routes.append(
+                    Route(
+                        name=f"cloud/{mid}",
+                        provider=prov,
+                        base_url=mbase or "https://api.groq.com/openai/v1",
+                        model=mid,
+                        kind="cloud",
+                        purposes=purposes,
+                        priority=60,
+                        api_key_env=str(
+                            m.get("api_key_env") or ("GROQ_API_KEY" if prov == "groq" else "")
+                        ),
+                        timeout_s=timeout_s,
+                        context=int(m.get("context", 32768)),
+                    )
+                )
+            else:
+                routes.append(
+                    Route(
+                        name=f"local/{mid}",
+                        provider="openai_compatible",
+                        base_url=local_base,
+                        model=mid,
+                        kind="local",
+                        purposes=purposes,
+                        priority=50,
+                        timeout_s=timeout_s,
+                        context=int(m.get("context", 32768)),
+                    )
+                )
+        best: dict[tuple[str, str, str], Route] = {}
+        for r in routes:
+            key = (r.provider, r.base_url.rstrip("/"), r.model)
+            if key not in best or r.priority < best[key].priority:
+                best[key] = r
+        return sorted(best.values(), key=lambda r: (r.priority, r.name))
+
+    def _router(self, purpose: str = "planner", eff: dict[str, Any] | None = None) -> Router:
+        """Cached Router per purpose (config fingerprint badle to rebuild)."""
+        if eff is None:
+            eff = self._brain_effective(purpose)
+        settings = self._routing_settings()
+        cfg = eff["cfg"]
+        fingerprint = (
+            purpose,
+            str(eff["provider"]),
+            str(eff["base_url"]),
+            str(eff["model"]),
+            str(eff["timeout_s"]),
+            bool(settings["allow_cloud"]),
+            str(settings["prefer"]),
+            int(settings["vram_budget_mb"]),
+            tuple(
+                (str(m.get("id", "")), bool(m.get("enabled", True)))
+                for m in (cfg.models if cfg else [])
+            ),
+            id(getattr(self, "_route_prober", None)),
+        )
+        cache = getattr(self, "_router_cache", None)
+        if not isinstance(cache, dict):
+            cache = {}
+            self._router_cache = cache
+        hit = cache.get(purpose)
+        if hit is not None and hit[0] == fingerprint:
+            hit_router: Router = hit[1]
+            return hit_router
+        router = Router(
+            self._model_routes(purpose, eff),
+            allow_cloud=bool(settings["allow_cloud"]),
+            prefer=str(settings["prefer"]),
+            vram_budget_mb=int(settings["vram_budget_mb"]),
+            prober=getattr(self, "_route_prober", None),
+        )
+        cache[purpose] = (fingerprint, router)
+        return router
+
+    def _provider_for_route(self, route: Route, eff: dict[str, Any]) -> Provider:
+        timeout_s = float(route.timeout_s or eff["timeout_s"] or 60)
+        if route.provider == "groq":
+            key = (str(eff["api_key"] or "") or os.environ.get("GROQ_API_KEY", "")).strip()
+            return GroqProvider(key, timeout=timeout_s)
+        key = os.environ.get(route.api_key_env, "").strip() if route.api_key_env else ""
+        if not key and route.model == str(eff["model"]):
+            key = str(eff["api_key"] or "")
+        return OpenAICompatibleProvider(
+            base_url=route.base_url,
+            api_key=key,
+            timeout=timeout_s,
+            provider_name=route.provider,
+        )
+
+    def _bump_route_stats(
+        self, purpose: str, route_name: str, *, fell_back: bool, no_route: bool
+    ) -> None:
+        stats = getattr(self, "_route_stats", None)
+        if not isinstance(stats, dict):
+            stats = {"decisions": 0, "fallbacks": 0, "no_route": 0, "choices": {}}
+            self._route_stats = stats
+        stats["decisions"] = int(stats.get("decisions", 0)) + 1
+        if fell_back:
+            stats["fallbacks"] = int(stats.get("fallbacks", 0)) + 1
+        if no_route:
+            stats["no_route"] = int(stats.get("no_route", 0)) + 1
+        if route_name:
+            choices: dict[str, Any] = stats.setdefault("choices", {})
+            key = f"{purpose}:{route_name}"
+            choices[key] = int(choices.get(key, 0)) + 1
+
+    def models_status(self) -> dict[str, Any]:
+        """Router snapshot with fresh health probes (CLI/endpoint ke liye)."""
+        settings = self._routing_settings()
+        router = self._router("planner")
+        snap = router.snapshot(probe=True)
+        stats = getattr(self, "_route_stats", None)
+        if not isinstance(stats, dict):
+            stats = {"decisions": 0, "fallbacks": 0, "no_route": 0, "choices": {}}
+        return {
+            "routes": snap,
+            "routes_line": routes_line(
+                snap,
+                prefer=str(settings["prefer"]),
+                allow_cloud=bool(settings["allow_cloud"]),
+            ),
+            "policy": settings,
+            "stats": stats,
+        }
+
+    def build_gateway(
+        self, purpose: str = "planner", *, complexity: str = "standard", privacy: str = "normal"
+    ) -> tuple[Gateway | None, str | None]:
+        """Hybrid router se route chuno, phir validated Gateway banao.
+
+        Koi healthy route na mile to pehli candidate phir bhi banti hai
+        (purana behavior) — asal call fail hone par planner rule-fallback
+        leta hai. Brain disabled ho to hamesha (None, model). Kernel policy
+        har step par alag se lagti hai; ye sirf model chunav hai.
+        """
+        eff = self._brain_effective(purpose)
+        model_id = str(eff["model"] or "")
+        if not eff["enabled"]:
+            return None, model_id or None
+        cfg = eff["cfg"]
+        router = self._router(purpose, eff)
+        ordered = router.decide(purpose, complexity=complexity, privacy=privacy)
+        if not ordered:
+            self._bump_route_stats(purpose, "", fell_back=False, no_route=True)
+            return None, model_id or None
+        chosen = next((r for r in ordered if is_usable(router.health(r))), ordered[0])
+        router.record_choice(chosen.name, purpose)
+        self._bump_route_stats(
+            purpose, chosen.name, fell_back=chosen is not ordered[0], no_route=False
+        )
+        try:
+            provider = self._provider_for_route(chosen, eff)
+        except Exception:
+            return None, chosen.model or None
+        model_id = chosen.model
+        provider_name = chosen.provider
         catalogue: list[ModelProfile] = []
         for m in cfg.models if cfg else []:
             try:
@@ -440,7 +707,6 @@ class BrainMixin(ServiceBase):
                     id=model_id, provider=provider_name, context=32768, tools=True, json_mode=True
                 )
             )
-
         budgets = {
             name: Budget(tokens_allowed=int(limit))
             for name, limit in ((cfg.budgets if cfg else {}) or {}).items()

@@ -443,7 +443,15 @@ class CoreMixin(ServiceBase):
             task_id=task_id,
             payload={"instruction": instruction, "origin": "text", "agent": agent.name},
         )
-        gw, model = self.build_gateway()
+        _privacy = (
+            "sensitive"
+            if (self.profile_context() or self.recent_memory(instruction, limit=1))
+            else "normal"
+        )
+        gw, model = self.build_gateway(
+            complexity=("complex" if len(instruction) > 300 else "standard"),
+            privacy=_privacy,
+        )
         mem = self.recent_memory(instruction, limit=3)
         mem_context = json.dumps(mem, ensure_ascii=False)[:1500] if mem else ""
         ctx = (

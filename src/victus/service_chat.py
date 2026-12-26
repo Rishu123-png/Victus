@@ -39,7 +39,9 @@ class ChatMixin(ServiceBase):
         profile = self.get_profile()
         mem = self.recent_memory(msg, limit=4)
         # If local LLM is enabled, use it for conversational problem-solving.
-        gw, model = self.build_gateway(purpose="chat")
+        gw, model = self.build_gateway(
+            purpose="chat", privacy="sensitive" if (profile or mem) else "normal"
+        )
         if gw is not None and model:
             try:
                 picked_skills = skills.skills_prompt(msg)

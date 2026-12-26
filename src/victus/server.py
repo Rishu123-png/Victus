@@ -278,6 +278,8 @@ class Handler(BaseHTTPRequestHandler):
                 from .runtime import is_killed
 
                 return _json(self, 200, {"killed": is_killed(self.svc.db_path)})
+            if parsed.path == "/models/status":
+                return _json(self, 200, self.svc.models_status())
             if parsed.path == "/brain/detect":
                 return _json(self, 200, self.svc.brain_detect())
             if parsed.path == "/brain/learning":

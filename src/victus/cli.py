@@ -209,6 +209,38 @@ def cmd_serve(args: argparse.Namespace) -> int:
 
 
 # ---------------------------------------------------------------- dispatch
+def cmd_models_status(_args: argparse.Namespace) -> int:
+    """Hybrid router: model routes, health, policy aur usage stats."""
+    from .service import VictusService
+
+    svc = VictusService(
+        db_path(), workspace_root=os.environ.get("VICTUS_WORKSPACE_ROOT") or os.getcwd()
+    )
+    st = svc.models_status()
+    pol = st["policy"]
+    print("Victus model routes (hybrid router)")
+    print(
+        f"Policy: prefer={pol['prefer']} allow_cloud={pol['allow_cloud']} "
+        f"vram_budget={pol['vram_budget_mb']}MB"
+    )
+    for r in st["routes"]:
+        state = "ready" if r["usable"] else ("no-key" if not r["configured"] else "unavailable")
+        bits = [f"- {r['name']} [{r['kind']}]", f"model={r['model']}", f"state={state}"]
+        if r["size_mb"]:
+            bits.append(f"size={r['size_mb']}MB")
+        if r["vram_risk"]:
+            bits.append("VRAM-RISK (budget se bada)")
+        if r["detail"]:
+            bits.append(f"({r['detail']})")
+        print(" ".join(bits))
+    print(f"Stats: {st['stats']}")
+    print(
+        "Koi route ready nahi hai to Victus rule-planner/local brain se chalega "
+        "— model bilkul zaroori nahi."
+    )
+    return 0
+
+
 def cmd_brain_setup(args: argparse.Namespace) -> int:
     """Ollama brain detect + install-plan + config. Ek command me brain setup."""
     from . import brain_setup
@@ -302,6 +334,9 @@ def main(argv: list[str] | None = None) -> int:
     )
     ps.add_argument("--port", type=int, default=8787)
     ps.set_defaults(func=cmd_serve)
+    pm = sub.add_parser("models", help="model routes / hybrid router status")
+    pm.add_argument("action", choices=["status"])
+    pm.set_defaults(func=cmd_models_status)
     pb = sub.add_parser("brain-setup", help="detect/setup local Ollama brain (model + config)")
     pb.add_argument("--model", default=None, help="model name (default qwen3:8b)")
     pb.add_argument(
