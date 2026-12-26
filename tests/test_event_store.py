@@ -160,7 +160,7 @@ def test_concurrent_appends_serialize_and_keep_chain_valid(tmp_path) -> None:
         except threading.BrokenBarrierError:
             # The other worker failed before reaching the barrier.
             return
-        except BaseException as exc:  # noqa: BLE001
+        except BaseException as exc:
             start.abort()
             with lock:
                 errors.append(exc)

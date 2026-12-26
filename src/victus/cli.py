@@ -18,7 +18,7 @@ from . import tasks as tasks_mod
 from .canonical import canonical_json
 from .events import Event, EventStore, open_db
 from .executor import new_id, now
-from .runtime import engage_kill, is_killed, kill_flag_path, release_kill
+from .runtime import engage_kill, release_kill
 from .service import VictusService
 
 
@@ -169,22 +169,33 @@ def cmd_credentials(args: argparse.Namespace) -> int:
 
 # ---------------------------------------------------------------- dispatch
 
+
 def cmd_plan(args: argparse.Namespace) -> int:
-    svc = VictusService(db_path(), workspace_root=os.environ.get('VICTUS_WORKSPACE_ROOT') or os.getcwd())
+    svc = VictusService(
+        db_path(), workspace_root=os.environ.get("VICTUS_WORKSPACE_ROOT") or os.getcwd()
+    )
     out = svc.make_plan(args.instruction)
     print(json.dumps(out, indent=2))
     return 0
 
 
 def cmd_run(args: argparse.Namespace) -> int:
-    svc = VictusService(db_path(), workspace_root=os.environ.get('VICTUS_WORKSPACE_ROOT') or os.getcwd())
+    svc = VictusService(
+        db_path(), workspace_root=os.environ.get("VICTUS_WORKSPACE_ROOT") or os.getcwd()
+    )
     out = svc.run_next(args.task_id)
     print(json.dumps(out, indent=2))
-    return 0 if out.get("ok") or out.get("needs_approval") or out.get("detail") == "no resumable step" else 1
+    return (
+        0
+        if out.get("ok") or out.get("needs_approval") or out.get("detail") == "no resumable step"
+        else 1
+    )
 
 
 def cmd_approve(args: argparse.Namespace) -> int:
-    svc = VictusService(db_path(), workspace_root=os.environ.get('VICTUS_WORKSPACE_ROOT') or os.getcwd())
+    svc = VictusService(
+        db_path(), workspace_root=os.environ.get("VICTUS_WORKSPACE_ROOT") or os.getcwd()
+    )
     out = svc.approve(args.task_id, args.step_id)
     print(json.dumps(out, indent=2))
     return 0 if out.get("ok") else 1
@@ -192,11 +203,100 @@ def cmd_approve(args: argparse.Namespace) -> int:
 
 def cmd_serve(args: argparse.Namespace) -> int:
     from .server import serve
+
     serve(host=args.host, port=args.port, db_path=db_path())
     return 0
 
 
 # ---------------------------------------------------------------- dispatch
+def cmd_memory(args: argparse.Namespace) -> int:
+    """Local embeddings backfill / duplicate consolidation for memory."""
+    from .service import VictusService
+
+    svc = VictusService(
+        db_path(), workspace_root=os.environ.get("VICTUS_WORKSPACE_ROOT") or os.getcwd()
+    )
+    out = svc.memory_backfill() if args.action == "backfill" else svc.memory_consolidate()
+    print(out)
+    return 0 if out.get("ok") else 1
+
+
+def cmd_models_status(_args: argparse.Namespace) -> int:
+    """Hybrid router: model routes, health, policy aur usage stats."""
+    from .service import VictusService
+
+    svc = VictusService(
+        db_path(), workspace_root=os.environ.get("VICTUS_WORKSPACE_ROOT") or os.getcwd()
+    )
+    st = svc.models_status()
+    pol = st["policy"]
+    print("Victus model routes (hybrid router)")
+    print(
+        f"Policy: prefer={pol['prefer']} allow_cloud={pol['allow_cloud']} "
+        f"vram_budget={pol['vram_budget_mb']}MB"
+    )
+    for r in st["routes"]:
+        state = "ready" if r["usable"] else ("no-key" if not r["configured"] else "unavailable")
+        bits = [f"- {r['name']} [{r['kind']}]", f"model={r['model']}", f"state={state}"]
+        if r["size_mb"]:
+            bits.append(f"size={r['size_mb']}MB")
+        if r["vram_risk"]:
+            bits.append("VRAM-RISK (budget se bada)")
+        if r["detail"]:
+            bits.append(f"({r['detail']})")
+        print(" ".join(bits))
+    print(f"Stats: {st['stats']}")
+    print(
+        "Koi route ready nahi hai to Victus rule-planner/local brain se chalega "
+        "— model bilkul zaroori nahi."
+    )
+    return 0
+
+
+def cmd_brain_setup(args: argparse.Namespace) -> int:
+    """Ollama brain detect + install-plan + config. Ek command me brain setup."""
+    from . import brain_setup
+
+    model = args.model or brain_setup.DEFAULT_MODEL
+    print("Victus Brain Setup (Ollama local brain)")
+    det = brain_setup.detect_ollama()
+    if det["reachable"]:
+        print(f"Ollama RUNNING hai: {det['url']}")
+        print(f"Installed models: {', '.join(det['models']) if det['models'] else '(koi nahi)'}")
+        cfg_path = os.path.join(os.path.dirname(os.path.abspath(db_path())), "brain_config.json")
+        brain_setup.write_brain_config(cfg_path, model=model)
+        print(f"Brain config likh diya: {cfg_path} (model={model})")
+        if not any(m == model or m.startswith(model) for m in det["models"]):
+            if args.pull:
+                print(f"{model} pull kar raha hoon — pehli baar GBs lagega, rukna mat...")
+                try:
+                    brain_setup.pull_model(model)
+                    print("Model pull ho gaya.")
+                except Exception as e:
+                    print(f"Pull fail: {e}")
+                    print(f"Manual chalao: ollama pull {model}")
+                    return 1
+            else:
+                print(f"Model '{model}' abhi installed nahi hai. Pull karne ke liye:")
+                print(f"  ollama pull {model}        (ya: victus brain-setup --pull)")
+                return 0
+        print(
+            "Sab ready hai. Victus start karo: victus serve  ->  http://127.0.0.1:8787 (Brain Test dabao)"
+        )
+        return 0
+    plan = brain_setup.install_plan(model=model)
+    print(f"Ollama NAHI mila is system par ({det['url']} unreachable: {det['error']})")
+    print("Install steps:")
+    for c in plan["install_commands"]:
+        print(f"  {c}")
+    print(f"Phir model pull karo: {plan['pull_command']}")
+    print(f"Setup: {plan['start_command']}")
+    print("Install ke baad ye command dobara chalao — brain config auto likh dega:")
+    print("  victus brain-setup")
+    print(r"(Ya poora setup ek saath: Windows '.\install.ps1' / Linux-macOS './install.sh')")
+    return 1
+
+
 def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(prog="victus", description="VICTUS Core CLI")
     sub = p.add_subparsers(dest="cmd", required=True)
@@ -239,9 +339,25 @@ def main(argv: list[str] | None = None) -> int:
     pc.set_defaults(func=cmd_credentials)
 
     ps = sub.add_parser("serve", help="start local HTTP server for checking")
-    ps.add_argument("--host", default="0.0.0.0")
+    ps.add_argument(
+        "--host",
+        default="127.0.0.1",
+        help="bind address (default loopback; non-loopback bind requires VICTUS_API_TOKEN)",
+    )
     ps.add_argument("--port", type=int, default=8787)
     ps.set_defaults(func=cmd_serve)
+    pm = sub.add_parser("models", help="model routes / hybrid router status")
+    pm.add_argument("action", choices=["status"])
+    pm.set_defaults(func=cmd_models_status)
+    pmem = sub.add_parser("memory", help="memory embeddings backfill / consolidation")
+    pmem.add_argument("action", choices=["backfill", "consolidate"])
+    pmem.set_defaults(func=cmd_memory)
+    pb = sub.add_parser("brain-setup", help="detect/setup local Ollama brain (model + config)")
+    pb.add_argument("--model", default=None, help="model name (default qwen3:8b)")
+    pb.add_argument(
+        "--pull", action="store_true", help="agar Ollama chalta hai aur model nahi hai to pull karo"
+    )
+    pb.set_defaults(func=cmd_brain_setup)
 
     args = p.parse_args(argv)
     func = getattr(args, "func", None)

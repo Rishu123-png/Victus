@@ -10,7 +10,7 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-dev = ["pytest>=8.0"]
+dev = ["pytest>=8.0", "pytest-cov>=4.0"]
 
 [project.scripts]
 victus = "victus.cli:main"
@@ -30,6 +30,14 @@ addopts = "-q"
 [tool.ruff]
 line-length = 100
 target-version = "py311"
+
+[tool.ruff.lint]
+# Never-crash boundary policy (audit §5, ADR-0001): top-level handlers
+# deliberately catch broad exceptions and degrade gracefully instead of
+# crashing the assistant mid-task. BLE001/S110/S112 are therefore
+# intentional at boundaries; prefer narrow exceptions where practical
+# for new code.
+ignore = ["BLE001", "S110", "S112"]
 
 [tool.mypy]
 python_version = "3.11"

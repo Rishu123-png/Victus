@@ -24,7 +24,7 @@ import enum
 import re
 import sqlite3
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from typing import Protocol
 
 from .canonical import payload_hash
@@ -40,7 +40,7 @@ def _require_utc(ts: str, *, name: str) -> str:
     if not isinstance(ts, str) or not _UTC_TS_RE.match(ts):
         raise ValueError(f"{name} must be UTC ISO-8601 like 2026-01-01T00:00:00Z, got {ts!r}")
     try:
-        datetime.strptime(ts, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc)
+        datetime.strptime(ts, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=UTC)
     except ValueError as exc:
         raise ValueError(f"{name} is not a valid UTC timestamp: {ts!r}") from exc
     return ts
@@ -228,7 +228,7 @@ class SQLiteLeaseLedger:
         try:
             self._conn.execute(
                 "INSERT INTO approval_nonces (nonce, lease_id, used_at) VALUES (?, ?, ?)",
-                (nonce, "", datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")),
+                (nonce, "", datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")),
             )
             self._conn.commit()
             return True

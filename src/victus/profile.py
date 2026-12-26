@@ -8,9 +8,10 @@ from typing import Any
 
 from .executor import now
 
-
 DEFAULT_PROFILE: dict[str, Any] = {
     "name": "Victus Project",
+    "user_name": "Boss",
+    "assistant_style": "family",
     "summary": "",
     "stack": [],
     "test_command": "python -m pytest -q",
@@ -48,6 +49,8 @@ def _detect_workspace(workspace_root: str | None) -> dict[str, Any]:
     summary = f"Local workspace project at {root}."
     return {
         "name": name,
+        "user_name": "Boss",
+        "assistant_style": "family",
         "summary": summary,
         "stack": stack or ["unknown"],
         "test_command": test_command,
@@ -87,6 +90,8 @@ def save_profile(db_path: str, profile: dict[str, Any]) -> dict[str, Any]:
 def profile_context(profile: dict[str, Any], max_chars: int = 1200) -> str:
     keep = {
         "name": profile.get("name"),
+        "user_name": profile.get("user_name"),
+        "assistant_style": profile.get("assistant_style"),
         "stack": profile.get("stack", []),
         "test_command": profile.get("test_command"),
         "key_paths": profile.get("key_paths", []),

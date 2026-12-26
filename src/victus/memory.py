@@ -22,8 +22,9 @@ from __future__ import annotations
 import math
 import sqlite3
 import struct
-from collections.abc import Iterable, Sequence
+from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass
+from typing import Any
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS observations (
@@ -200,16 +201,83 @@ class Memory:
                 key = (owner_kind, owner_id)
                 prev = hits.get(key)
                 fused = 0.7 * sim + (0.3 * prev.score if prev else 0.0)
-                hits[key] = Hit(
-                    owner_kind,
-                    owner_id,
-                    prev.text if prev else _text_of(self._c, owner_kind, owner_id),
-                    prev.source if prev else "",
-                    fused,
-                )
+                if prev:
+                    hit_text, hit_source = prev.text, prev.source
+                else:
+                    hit_text, hit_source = _text_source_of(self._c, owner_kind, owner_id)
+                hits[key] = Hit(owner_kind, owner_id, hit_text, hit_source, fused)
 
         ordered = sorted(hits.values(), key=lambda h: h.score, reverse=True)
         return ordered[:limit]
+
+    def backfill_vectors(
+        self, embed: Callable[[str], Sequence[float]], *, limit: int = 5000
+    ) -> dict[str, int]:
+        """Embed every observation/fact that has no stored vector yet.
+
+        Idempotent: rows already embedded are skipped, so this is safe to
+        run after enabling embeddings or after swapping the embedder.
+        """
+        made_obs = 0
+        for oid, text in self._c.execute(
+            "SELECT o.id, o.text FROM observations o"
+            " LEFT JOIN vectors v ON v.owner_kind = 'observation' AND v.owner_id = o.id"
+            " WHERE v.owner_id IS NULL LIMIT ?",
+            (limit,),
+        ).fetchall():
+            vec = embed(text)
+            self._c.execute(
+                "INSERT OR REPLACE INTO vectors (owner_kind,owner_id,dim,vec)"
+                " VALUES ('observation',?,?,?)",
+                (oid, len(vec), _pack(vec)),
+            )
+            made_obs += 1
+        made_facts = 0
+        for fid, statement in self._c.execute(
+            "SELECT f.id, f.statement FROM facts f"
+            " LEFT JOIN vectors v ON v.owner_kind = 'fact' AND v.owner_id = f.id"
+            " WHERE v.owner_id IS NULL LIMIT ?",
+            (limit,),
+        ).fetchall():
+            vec = embed(statement)
+            self._c.execute(
+                "INSERT OR REPLACE INTO vectors (owner_kind,owner_id,dim,vec)"
+                " VALUES ('fact',?,?,?)",
+                (fid, len(vec), _pack(vec)),
+            )
+            made_facts += 1
+        self._c.commit()
+        return {"observations": made_obs, "facts": made_facts}
+
+    def consolidate(self) -> dict[str, Any]:
+        """Drop exact-duplicate observations (normalised text), keep newest.
+
+        Facts are never touched: belief history is the audit trail. Near-
+        duplicates are deliberately NOT merged — hashed-vector similarity
+        would delete distinct short notes ("read a.txt" vs "read b.txt").
+        """
+        seen: set[str] = set()
+        removed = 0
+        rows = self._c.execute("SELECT rowid, id, text FROM observations ORDER BY rowid").fetchall()
+        for rowid, oid, text in rows:
+            key = " ".join(text.lower().split())
+            if key in seen:
+                self._c.execute(
+                    "INSERT INTO observations_fts(observations_fts, rowid, text)"
+                    " VALUES ('delete', ?, ?)",
+                    (rowid, text),
+                )
+                self._c.execute("DELETE FROM observations WHERE rowid = ?", (rowid,))
+                self._c.execute(
+                    "DELETE FROM vectors WHERE owner_kind = 'observation' AND owner_id = ?",
+                    (oid,),
+                )
+                removed += 1
+            else:
+                seen.add(key)
+        self._c.commit()
+        total = self._c.execute("SELECT COUNT(*) FROM observations").fetchone()[0]
+        return {"removed_duplicates": removed, "observations": int(total)}
 
     def active_facts(self) -> Iterable[tuple[str, str, float]]:
         return self._c.execute(
@@ -218,11 +286,16 @@ class Memory:
 
 
 def _text_of(conn: sqlite3.Connection, kind: str, oid: str) -> str:
+    text, _source = _text_source_of(conn, kind, oid)
+    return text
+
+
+def _text_source_of(conn: sqlite3.Connection, kind: str, oid: str) -> tuple[str, str]:
     if kind == "fact":
-        row = conn.execute("SELECT statement FROM facts WHERE id=?", (oid,)).fetchone()
+        row = conn.execute("SELECT statement, source FROM facts WHERE id=?", (oid,)).fetchone()
     else:
-        row = conn.execute("SELECT text FROM observations WHERE id=?", (oid,)).fetchone()
-    return str(row[0]) if row else ""
+        row = conn.execute("SELECT text, source FROM observations WHERE id=?", (oid,)).fetchone()
+    return (str(row[0]), str(row[1])) if row else ("", "")
 
 
 def _fts_query(raw: str) -> str:

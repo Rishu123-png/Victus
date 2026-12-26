@@ -39,6 +39,7 @@ def test_write_file_inside_root(tmp_path) -> None:
     assert out["written"] is True
     assert (root / "new/dir/file.txt").read_text(encoding="utf-8") == "hello"
 
+
 from victus.workspace import apply_patch
 
 
@@ -54,5 +55,6 @@ def test_apply_patch_rejects_multiple_matches(tmp_path) -> None:
     p = tmp_path / "a.txt"
     p.write_text("x x x\n", encoding="utf-8")
     import pytest
+
     with pytest.raises(ValueError):
         apply_patch(str(tmp_path), "a.txt", "x", "y")

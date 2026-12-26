@@ -236,9 +236,7 @@ class Executor:
         )
         return self._execute(step, state.task_id, payload=payload)
 
-    def _execute(
-        self, step: tasks.Step, task_id: str, *, payload: Mapping[str, Any]
-    ) -> Outcome:
+    def _execute(self, step: tasks.Step, task_id: str, *, payload: Mapping[str, Any]) -> Outcome:
         self._emit(
             task_id,
             "step.started",
@@ -250,7 +248,7 @@ class Executor:
         )
         try:
             result = self._handlers[step.capability](step)
-        except Exception as exc:  # noqa: BLE001 — a handler crash must not lose the task record
+        except Exception as exc:
             self._emit(
                 task_id,
                 "step.failed",

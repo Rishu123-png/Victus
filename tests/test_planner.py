@@ -24,13 +24,16 @@ def test_validate_plan_rejects_unknown_capability() -> None:
 
 def test_validate_plan_rejects_bad_dag() -> None:
     with pytest.raises(ValueError, match="unknown"):
-        validate_plan({"steps": [{"id": "s1", "capability": "workspace.read", "depends_on": ["nope"]}]})
+        validate_plan(
+            {"steps": [{"id": "s1", "capability": "workspace.read", "depends_on": ["nope"]}]}
+        )
 
 
 def test_validate_plan_rejects_too_many_steps() -> None:
     steps = [{"id": f"s{i}", "capability": "workspace.read"} for i in range(6)]
     with pytest.raises(ValueError, match="max 5"):
         validate_plan({"steps": steps})
+
 
 from victus.gateway import FakeProvider, Gateway
 from victus.planner import make_plan

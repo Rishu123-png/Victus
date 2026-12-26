@@ -26,7 +26,10 @@ def test_canonical_json_accepts_valid_nested_types() -> None:
         "s": "hi",
         "list": [1, "two", {"z": 1, "a": 2}],
     }
-    assert canonical_json(value) == '{"i":-7,"list":[1,"two",{"a":2,"z":1}],"n":null,"no":false,"ok":true,"s":"hi"}'
+    assert (
+        canonical_json(value)
+        == '{"i":-7,"list":[1,"two",{"a":2,"z":1}],"n":null,"no":false,"ok":true,"s":"hi"}'
+    )
 
 
 def test_canonical_json_rejects_floats() -> None:
