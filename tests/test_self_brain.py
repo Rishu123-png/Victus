@@ -13,6 +13,7 @@ def test_nb_predicts_agent() -> None:
     assert s2["agent"] == "voice"
     assert art["samples"] == len(samples) == 45
     assert art["agent_accuracy_pct"] >= 50  # holdout par aadhe se zyada sahi
+    assert len(s["top_agents"]) == 3 and s["top_agents"][0][0] == "research"
 
 
 def test_build_and_status(tmp_path) -> None:
@@ -20,7 +21,7 @@ def test_build_and_status(tmp_path) -> None:
     assert svc.self_brain_status()["built"] is False
     st = svc.build_self_brain(source="test")
     assert st["ok"] is True and st["built"] is True and st["version"] == 1
-    assert st["samples"] >= 45 and st["seed_samples"] == 45
+    assert st["samples"] >= 90 and st["seed_samples"] == 45 and st["knowledge_samples"] >= 40
 
     # persistence: naya service instance (wahi workspace) brain dekhe
     svc2 = VictusService(str(tmp_path / "t.db"), workspace_root=str(tmp_path))

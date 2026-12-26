@@ -6,6 +6,7 @@ Agents do not bypass the kernel/executor; they only define scope and planning hi
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
 from typing import Any
 
@@ -231,6 +232,25 @@ def route_instruction(instruction: str) -> AgentSpec:
 
     best = max(score, key=lambda n: score[n])
     if score[best] == 0:
+        # Fuzzy fallback: keyword phrases ke tokens se overlap — anjaan phrasing
+        # bhi sahi agent tak pahuch sakta hai (default coding/research tabhi
+        # jab koi strong token match na mile).
+        _stop = {"the", "and", "for", "what", "kya", "hai", "ka", "ki", "ke", "ko",
+                 "me", "mein", "se", "par", "pe", "batao", "karo", "do", "is", "in", "on", "to", "of"}
+        _inq = {tok for tok in re.findall(r"[a-z0-9]+", lower) if len(tok) >= 3 and tok not in _stop}
+        _sets = {
+            "coding": {tok for ph in coding_keywords for tok in re.findall(r"[a-z0-9]+", ph)},
+            "research": {tok for ph in research_keywords for tok in re.findall(r"[a-z0-9]+", ph)},
+            "media": {tok for ph in media_keywords for tok in re.findall(r"[a-z0-9]+", ph)},
+            "app": {tok for ph in app_keywords for tok in re.findall(r"[a-z0-9]+", ph)},
+            "voice": {tok for ph in voice_keywords for tok in re.findall(r"[a-z0-9]+", ph)},
+        }
+        _hits = {n: len(_inq & s) for n, s in _sets.items()}
+        _top = max(_hits, key=lambda n: _hits[n])
+        _shared = _inq & _sets[_top]
+        _longest = max((len(tok) for tok in _shared), default=0)
+        if _hits[_top] >= 2 or (_hits[_top] == 1 and _longest >= 6):
+            return AGENTS[_top]
         return AGENTS["research"] if "?" in lower else AGENTS["coding"]
     # tie-breakers
     if best == "research" and score["research"] == score["coding"]:

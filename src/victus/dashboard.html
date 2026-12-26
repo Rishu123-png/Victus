@@ -411,6 +411,7 @@
   <div id="brainLearnLine" class="note">Brain learning: —</div>
   <div id="selfBrainLine" class="note">Self-Brain: abhi nahi bana — "Brain Banao" dabao.</div>
   <div id="knowledgeLine" class="note">World Brain: —</div>
+  <div id="layersLine" class="note">Layers: —</div>
 
   <h3>Voice wale shabd</h3>
   <p class="note">Naam/words jo Victus hamesha sahi spell kare. Comma se alag likho.</p>
@@ -930,6 +931,7 @@ async function loadBrain() {
     if (b.brain_learn && $('brainLearnLine')) $('brainLearnLine').textContent = 'Brain learning: ' + b.brain_learn.stage + ' · ' + b.brain_learn.experiences + ' experiences seekhe · ' + b.brain_learn.pending_proposals + ' proposals pending';
     if ($('selfBrainLine')) $('selfBrainLine').textContent = (b.self_brain && b.self_brain.built) ? ('Self-Brain (khud bana hua): v' + b.self_brain.version + ' · accuracy ' + b.self_brain.agent_accuracy_pct + '% · ' + b.self_brain.samples + ' samples') : 'Self-Brain: abhi nahi bana — "Brain Banao" dabao, Victus khud banayega.';
     if ($('knowledgeLine') && b.knowledge) $('knowledgeLine').textContent = 'World Brain: ' + b.knowledge.total + ' topics (beginner ' + b.knowledge.beginner + ' · intermediate ' + b.knowledge.intermediate + ' · advanced ' + b.knowledge.advanced + ') + ' + b.knowledge.learned + ' internet se seekhe';
+    if ($('layersLine') && b.knowledge) $('layersLine').textContent = 'Layers: Core+Approval ✓ · LLM ' + (b.gateway_ready ? 'ON' : 'OFF (rules)') + ' · Self-Brain ' + (b.self_brain && b.self_brain.built ? ('v' + b.self_brain.version) : 'bana nahi') + ' · World ' + b.knowledge.total + ' topics · Learning ' + (b.brain_learn ? b.brain_learn.stage : '');
     try {
       const d = await api('/brain/detect', undefined, 8000);
       if (d) $('orbSub').textContent = d.reachable

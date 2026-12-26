@@ -334,11 +334,14 @@ def _remove_fillers(text: str) -> str:
         text = re.sub(r"\b" + re.escape(phrase) + r"\b[,]? ?", "", text, flags=re.I)
     # "i mean" only as a mid-sentence discourse tag, not sentence content
     text = re.sub(r",?\s+i mean\b[,]? ?", " ", text, flags=re.I)
+    # Hinglish tags: trailing "samajh gaye" aur medial ", matlab," parenthetical
+    text = re.sub(r",?\s*samajh gaye\s*[.?!]?\s*$", "", text, flags=re.I)
+    text = re.sub(r",\s*matlab\s*,\s*", ", ", text, flags=re.I)
     text = _norm_ws(text)
 
     strip_set = _FILLER_WORDS | {
         "so", "well", "okay", "ok", "alright", "hey", "yeah", "basically",
-        "actually", "literally", "right",
+        "actually", "literally", "right", "matlab", "arey", "arre", "oye",
     }
     sentences = _sentence_split(text)
     cleaned_sentences: list[str] = []
@@ -477,7 +480,7 @@ def _clean_one(
     # content word ("yes", "yeah") is real speech and survives below.
     _cores = [re.sub(r"[^a-z']", "", w.lower()) for w in text.split()]
     _cores = [c for c in _cores if c]
-    _fillerish = _FILLER_WORDS | {"so", "well", "okay", "ok", "alright", "yeah", "basically", "actually", "literally", "right", "hey", "like", "you", "know"}
+    _fillerish = _FILLER_WORDS | {"so", "well", "okay", "ok", "alright", "yeah", "basically", "actually", "literally", "right", "hey", "matlab", "arey", "arre", "oye", "like", "you", "know"}
     if len(_cores) > 1 and all(c in _fillerish for c in _cores):
         return ""
     text = _spoken_forms(text)

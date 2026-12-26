@@ -152,6 +152,16 @@ class NaiveBayes:
         total = sum(exps.values()) or 1.0
         return best, round(exps[best] / total, 4)
 
+    def predict_top(self, text: str, k: int = 3) -> list[tuple[str, float]]:
+        if not self.classes:
+            return []
+        scores = self._scores(text)
+        mx = max(scores.values())
+        exps = {c: math.exp(s - mx) for c, s in scores.items()}
+        total = sum(exps.values()) or 1.0
+        ranked = sorted(exps.items(), key=lambda kv: -kv[1])
+        return [(c, round(v / total, 4)) for c, v in ranked[:k]]
+
     def to_dict(self) -> dict[str, Any]:
         return {
             "alpha": self.alpha,
@@ -230,6 +240,7 @@ def make_artifact(samples: list[dict[str, Any]], *, source: str, trained_on_expe
         "samples": len(samples),
         "seed_samples": sum(1 for s in samples if s.get("source") == "seed"),
         "experience_samples": sum(1 for s in samples if s.get("source") == "experience"),
+        "knowledge_samples": sum(1 for s in samples if s.get("source") == "knowledge"),
         "agent_accuracy_pct": agent_acc,
         "capability_accuracy_pct": cap_acc,
         "eval_note": note,
@@ -252,6 +263,7 @@ def suggest(artifact: dict[str, Any] | None, instruction: str) -> dict[str, Any]
         if not agent:
             return None
         return {"agent": agent, "agent_conf": agent_conf, "capability": cap, "capability_conf": cap_conf,
+                "top_agents": [[c, cf] for c, cf in agent_model.predict_top(instruction, 3)],
                 "version": int(artifact.get("version") or 0)}
     except Exception:
         return None

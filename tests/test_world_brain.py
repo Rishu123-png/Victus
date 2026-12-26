@@ -9,10 +9,10 @@ from victus.service import VictusService
 
 def test_builtin_coverage_levels_domains() -> None:
     rep = knowledge.knowledge_report(knowledge.all_builtin())
-    assert rep["total"] >= 45
-    assert rep["by_level"]["beginner"] >= 15
-    assert rep["by_level"]["intermediate"] >= 12
-    assert rep["by_level"]["advanced"] >= 10
+    assert rep["total"] >= 66
+    assert rep["by_level"]["beginner"] >= 20
+    assert rep["by_level"]["intermediate"] >= 18
+    assert rep["by_level"]["advanced"] >= 16
     assert len(rep["by_domain"]) >= 8
 
 

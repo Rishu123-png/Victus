@@ -241,6 +241,25 @@ def mine_patterns(store: dict[str, Any]) -> list[dict[str, Any]]:
                 "evidence": top_count,
                 "payload": {"hint_text": f"User ke kaam zyadatar '{top_agent}' agent se hote hain — similar kaam me isko pehle socho."},
             })
+    # 4) Pakka chalne wali capability -> stable hint proposal
+    _ok_counter: Counter = Counter()
+    _fail_counter: Counter = Counter()
+    for e in exps:
+        for c in e.get("capabilities") or []:
+            if e.get("status") == "completed":
+                _ok_counter[c] += 1
+            else:
+                _fail_counter[c] += 1
+    _stable = [(c, n) for c, n in _ok_counter.most_common() if n >= 3 and _fail_counter.get(c, 0) == 0][:2]
+    for cap_name, n_ok in _stable:
+        drafts.append({
+            "kind": "stable_capability",
+            "key": f"stable:{cap_name}",
+            "title": f"Pakka chalta hai: {cap_name} ({n_ok}x success, 0 fail)",
+            "detail": "Ye capability tumhare system par bina fail hue chalti rahi hai — hint save karne se brain similar kaam me isko prefer karega.",
+            "evidence": n_ok,
+            "payload": {"hint_text": f"'{cap_name}' capability is system par {n_ok} baar bina fail hue chali hai — similar kaam me isko prefer karo."},
+        })
     return drafts
 
 
@@ -328,6 +347,19 @@ def planner_context(store: dict[str, Any], instruction: str) -> str:
     if prefs:
         lines.append("User preferences (seekhi hui):")
         lines += [f"- {p}" for p in prefs]
+    _rel: dict[str, dict[str, int]] = {}
+    for _e in store["experiences"]:
+        for _c in _e.get("capabilities") or []:
+            _slot = _rel.setdefault(_c, {"ok": 0, "fail": 0})
+            _slot["ok" if _e.get("status") == "completed" else "fail"] += 1
+    _bad = [f"{c} (fail {v['fail']}x)" for c, v in _rel.items() if v["fail"] >= 2 and v["fail"] >= v["ok"]]
+    if _bad:
+        lines.append("Dhyan do — ye pehle fail hue hain, inpar bharosa kam rakho:")
+        lines += [f"- {b}" for b in _bad[:4]]
+    _good = [f"{c} ({v['ok']}x bina fail)" for c, v in _rel.items() if v["ok"] >= 3 and v["fail"] == 0]
+    if _good:
+        lines.append("Pakka chalne wale kaam (trustworthy capabilities):")
+        lines += [f"- {g}" for g in _good[:4]]
     examples = relevant_examples(store, instruction, limit=3)
     if examples:
         lines.append("Past successful examples (khud seekhe hue, in jaisa pattern follow karo agar fit baithe):")

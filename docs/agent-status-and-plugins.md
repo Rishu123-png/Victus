@@ -189,3 +189,33 @@ Victus ka brain ab ek **world knowledge brain** hai, Jarvis ki tarah:
   error dega; tests fake-fetcher se poora flow verify karte hain.
   Laptop par internet se asal seekhna chalega.
 - Dashboard Brain panel me World Brain line (topics level-wise + seekhe hue).
+
+## Advanced round 6 — saare layers advanced
+
+Har layer ko ek real upgrade mila:
+
+1. **World Brain layer** — 48 → **66 topics** (beginner 25 · intermediate 21 ·
+   advanced 20): Mars, bhukamp, pachan, Bharat ki nadiyan, blockchain,
+   programming languages, cyber-suraksha, statistics, immune system,
+   Mughal Samrajya, Mars colonies, immunology, Bayes, cryptography,
+   videsh neeti, compilers...
+2. **Self-Brain layer** — ab World Brain ke topics bhi training data hain
+   (har topic = ek research sample): 111 samples, holdout accuracy
+   **67% → 77%** (agent), 33% → 64% (capability). `suggest()` ab top-3
+   agents confidence ke saath deta hai. Knowledge badhega to brain aur tez hoga.
+3. **Learning layer (brain_dev)** — planner context me capability reliability:
+   "Pakka chalne wale kaam" (≥3 success, 0 fail) aur "Dhyan do — fail hue hain"
+   warnings; mining me nayi **stable_capability** proposals.
+4. **Media layer (stub → asal)** — `media.render` ab asal me **SVG card file**
+   banata hai (`exports/`), `social.publish` asal me **ready draft file**
+   banata hai (`data/social_drafts/`, posted=false — Victus khud kabhi post
+   nahi karta). Asal video render/posting abhi baki hai (imaandari se note me).
+5. **Voice layer** — Hinglish fillers: sentence-shuru "matlab/arey/arre/oye"
+   strip, medial ", matlab," parenthetical hatao, trailing "samajh gaye" hatao —
+   asli matlab ("iska matlab kya hai") bacha rehta hai.
+6. **Routing layer (agents)** — fuzzy token-overlap fallback: koi keyword score
+   na mile to bhi sahi agent (jaise "chrome par yeh page kholo" → app).
+   Strong signals aur defaults bilkul waise hi.
+7. **Dashboard/status layer** — `GET /agents/status` me **layers** summary
+   (core, brain_llm, self_brain, world_brain, learning, voice, mcp, media)
+   aur Brain panel me ek saaf **Layers line**.
