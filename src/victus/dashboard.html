@@ -81,6 +81,7 @@
   @keyframes breathe{0%,100%{transform:scale(1)}50%{transform:scale(1.04)}}
   @keyframes floaty{0%,100%{transform:translateY(0); opacity:.75}50%{transform:translateY(-9px); opacity:.3}}
   .orb-panel.working .brain-core{animation-duration:1.2s}
+  .orb-panel.thinking .brain-core{animation-duration:1.6s}
   .orb-panel.approval .brain-core{animation-duration:2.2s}
   .orb-panel.error .brain-core{animation-duration:2.6s}
   .orb-panel.speaking .brain-core{animation-duration:.75s}
@@ -346,7 +347,7 @@ async function api(path, body, timeoutMs) {
 }
 function setOrb(state, label, sub) {
   const panel = $('orbPanel');
-  panel.classList.remove('working', 'approval', 'error');
+  panel.classList.remove('working', 'approval', 'error', 'thinking');
   if (state && state !== 'ready') panel.classList.add(state);
   if (label) $('orbStatus').textContent = label;
   if (sub) $('orbSub').textContent = sub;
@@ -513,7 +514,7 @@ async function runLoop(taskId, instruction, workMsg) {
     if (run.status === 'completed') {
       const prev = extractPreview(run);
       workMsg.textContent = prev ? 'Ho gaya.\n' + prev : 'Ho gaya.';
-      speak('Ho gaya.');
+      speak(prev ? 'Ho gaya. ' + prev.slice(0, 180) : 'Ho gaya.');
       setOrb('ready', 'Ready');
       return;
     }
@@ -529,11 +530,13 @@ async function runLoop(taskId, instruction, workMsg) {
       workMsg.textContent = 'Ek step ke liye tumhari permission chahiye — neeche Allow dabao.';
       showApproval();
       setOrb('approval', 'Permission chahiye');
+      speak('Ek step ke liye permission chahiye. Chat kholke Allow dabao.');
       return;
     }
     const failedStep = results.find(r => r.ok === false);
     if (run.status === 'failed' || failedStep) {
       workMsg.textContent = 'Is step pe atak gaya: ' + extractError(run);
+      speak('Atak gaya. Dobara try kar sakte ho.');
       addActions(workMsg, [{label: 'Dobara try karo', fn: () => planAndRun(instruction)}]);
       setOrb('error', 'Atak gaya');
       return;
@@ -548,6 +551,7 @@ async function runLoop(taskId, instruction, workMsg) {
 
 async function planAndRun(instruction) {
   setOrb('working', 'Kaam shuru...');
+  $('orbPanel').classList.add('thinking');
   showTyping(true);
   const workMsg = appendMsg('assistant', 'Kaam shuru kar raha hoon...');
   let plan;
@@ -559,6 +563,7 @@ async function planAndRun(instruction) {
     setOrb('error', 'Atak gaya'); return;
   }
   showTyping(false);
+  $('orbPanel').classList.remove('thinking');
   if (plan.agent && plan.agent.title) setOrb('working', 'Kaam ho raha hai...');
   await runLoop(plan.task_id, instruction, workMsg);
 }
@@ -605,6 +610,7 @@ async function sendText(raw, alreadyShown) {
   $('sendBtn').disabled = true;
   if (!alreadyShown) appendMsg('user', raw);
   setOrb('working', 'Soch raha hoon...');
+  $('orbPanel').classList.add('thinking');
   showTyping(true);
   try {
     if (/^plan\s+/i.test(raw)) {
@@ -789,26 +795,13 @@ document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeChat(
   const ctx = canvas.getContext('2d');
   const panel = $('orbPanel');
   const pts = [];
-  const N = 230;
+  const N = 300;
   const golden = Math.PI * (3 - Math.sqrt(5));
   for (let i = 0; i < N; i++) {
     const y = 1 - (i / (N - 1)) * 2;
     const r = Math.sqrt(Math.max(0, 1 - y * y));
     const th = golden * i;
     pts.push({x: Math.cos(th) * r, y: y, z: Math.sin(th) * r, outer: 1, ph: Math.random() * 6.28});
-  }
-  for (let i = 0; i < 75; i++) {
-    const u = Math.random() * 2 - 1;
-    const th = Math.random() * Math.PI * 2;
-    const rr = Math.sqrt(Math.max(0, 1 - u * u)) * (0.25 + Math.random() * 0.45);
-    pts.push({x: Math.cos(th) * rr, y: u * (0.25 + Math.random() * 0.45), z: Math.sin(th) * rr, outer: 0, ph: Math.random() * 6.28});
-  }
-  const edges = [];
-  for (let i = 0; i < pts.length; i++) {
-    for (let j = i + 1; j < pts.length; j++) {
-      const dx = pts[i].x - pts[j].x, dy = pts[i].y - pts[j].y, dz = pts[i].z - pts[j].z;
-      if (dx * dx + dy * dy + dz * dz < 0.16) edges.push([i, j]);
-    }
   }
   let W = 520, H = 520;
   function fit() {
@@ -831,6 +824,7 @@ document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeChat(
   function stateInfo() {
     if (panel.classList.contains('error')) return ['error', 0.7];
     if (panel.classList.contains('approval')) return ['approval', 0.55];
+    if (panel.classList.contains('thinking')) return ['working', 1.7];
     if (panel.classList.contains('speaking')) return ['ready', 2.0];
     if (panel.classList.contains('listening')) return ['ready', 2.6];
     if (panel.classList.contains('working')) return ['working', 2.3];
@@ -852,32 +846,25 @@ document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeChat(
       let z = -p.x * sy + p.z * cy;
       let y = p.y * cx - z * sx;
       z = p.y * sx + z * cx;
-      return {x: x, y: y, z: z, outer: p.outer, ph: p.ph};
+      const jr = 1 + 0.02 * Math.sin(t * 0.0014 + p.ph * 3.0);
+      return {x: x * jr, y: y * jr, z: z * jr, outer: p.outer, ph: p.ph};
     });
-    ctx.clearRect(0, 0, W, H);
-    ctx.lineWidth = Math.max(1, W / 520);
+    ctx.globalCompositeOperation = 'destination-out';
+    ctx.fillStyle = 'rgba(0,0,0,0.30)';
+    ctx.fillRect(0, 0, W, H);
+    ctx.globalCompositeOperation = 'source-over';
     const order = proj.map((p, i) => i).sort((a, b) => proj[a].z - proj[b].z);
-    edges.forEach(e => {
-      const a = proj[e[0]], b = proj[e[1]];
-      const depth = ((a.z + b.z) / 2 + 1) / 2;
-      const alpha = (0.05 + 0.5 * depth) * (a.outer && b.outer ? 1 : 0.55);
-      ctx.strokeStyle = 'rgba(' + cur[0] + ',' + cur[1] + ',' + cur[2] + ',' + alpha.toFixed(3) + ')';
-      ctx.beginPath();
-      ctx.moveTo(W / 2 + a.x * R, H / 2 + a.y * R);
-      ctx.lineTo(W / 2 + b.x * R, H / 2 + b.y * R);
-      ctx.stroke();
-    });
     order.forEach(i => {
       const p = proj[i];
       const depth = (p.z + 1) / 2;
       const shimmer = 0.85 + 0.15 * Math.sin(t * 0.0022 + p.ph);
-      const rad = (0.7 + 2.1 * depth) * (W / 520) * (p.outer ? 1 : 0.7);
+      const rad = (0.9 + 2.6 * depth) * (W / 520) * (p.outer ? 1 : 0.7);
       const wh = depth * 0.6;
       const rC = Math.round(cur[0] + (255 - cur[0]) * wh);
       const gC = Math.round(cur[1] + (255 - cur[1]) * wh);
       const bC = Math.round(cur[2] + (255 - cur[2]) * wh);
       const alpha = Math.min(1, (0.18 + 0.82 * Math.pow(depth, 1.4)) * shimmer * (p.outer ? 1 : 0.75));
-      if (depth > 0.55) {
+      if (depth > 0.45) {
         ctx.fillStyle = 'rgba(' + rC + ',' + gC + ',' + bC + ',' + (alpha * 0.18).toFixed(3) + ')';
         ctx.beginPath(); ctx.arc(W / 2 + p.x * R, H / 2 + p.y * R, rad * 3.1, 0, 6.2832); ctx.fill();
       }
