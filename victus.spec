@@ -28,7 +28,9 @@ hiddenimports = collect_submodules("victus") + [
 ]
 
 a = Analysis(
-    [os.path.join(SRC, "victus", "cli.py")],
+    # Launcher entry: cli.py ko seedha script banane se relative imports
+    # ("attempted relative import with no known parent package") toot-te hain.
+    [os.path.join(ROOT, "victus_exe_main.py")],
     pathex=[SRC],
     binaries=[],
     datas=datas,

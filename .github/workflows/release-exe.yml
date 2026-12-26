@@ -13,7 +13,7 @@ on:
         default: "v1.0.0"
   push:
     branches: ["arena/**"]
-    paths: [".github/workflows/release-exe.yml", "victus.spec", "build_exe.bat"]
+    paths: [".github/workflows/release-exe.yml", "victus.spec", "victus_exe_main.py", "build_exe.bat"]
 
 permissions:
   contents: write
@@ -36,7 +36,6 @@ jobs:
           dist\Victus.exe --help > smoke.txt 2>&1
           set EC=%ERRORLEVEL%
           echo EXE_EXIT=%EC%
-          for /f "tokens=*" %%L in (smoke.txt) do echo ::error::EXEOUT: %%L
           type smoke.txt
           dir dist\Victus.exe
           if %EC% neq 0 exit /b %EC%
