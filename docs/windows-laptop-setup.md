@@ -2,6 +2,25 @@
 
 Ye guide tumhare Windows laptop pe Victus ko real mode me chalane ke liye hai.
 
+## 0) Sabse asaan (ek command) — Victus + Ollama brain, sab install
+
+Repo folder me PowerShell kholo:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\install.ps1
+```
+
+Ye script karega: Python `.venv` + Victus deps → **Ollama install** (winget) →
+**model pull** (`qwen3:8b`, pehli baar kuch GB download hoga) →
+`data\brain_config.json` auto-likh dega. Phir neeche wala step 1 (Victus run) follow karo.
+
+- Linux/macOS par wahi kaam: `./install.sh`
+- Sirf check / dobara setup: `victus brain-setup` (detect karega, config likhega;
+  `--pull` lagane se model bhi khinch lega)
+- Model badalna hai: `$env:VICTUS_MODEL="qwen2.5:7b"` pehle set karke install chalao
+
+
+
 ## 1) Victus run karo (Windows)
 
 PowerShell me repo folder me jao:

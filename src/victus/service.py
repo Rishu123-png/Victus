@@ -310,7 +310,7 @@ class VictusService:
         """
         st = self.brain_status()
         base = str(st.get("base_url") or "")
-        origin = base[:-2] if base.endswith("/v1") else base.rstrip("/")
+        origin = base[:-3] if base.endswith("/v1") else base.rstrip("/")
         probe = _probe or _probe_ollama_tags
         candidates = [origin + "/api/tags"] if origin else []
         if "11434" not in origin:

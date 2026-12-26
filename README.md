@@ -37,6 +37,7 @@ Next: Phase 1 (real instruction flow), then the Axonix vertical slice.
 
 ```bash
 python -m venv .venv
+One-command pura setup (Victus + Ollama brain + model): Windows `.\install.ps1` · Linux/macOS `./install.sh` — guide: `docs/windows-laptop-setup.md`
 .venv/bin/pip install -e ".[dev]"          # Windows: .venv\Scripts\pip
 export PYTHONPATH=src                       # Windows: $env:PYTHONPATH="src"
 

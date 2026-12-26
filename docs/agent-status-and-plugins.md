@@ -24,6 +24,8 @@ aur Victus safe rule-based local mode me chalta hai — yahi wajah thi.
 
 Laptop par Brain ON karne ke liye:
 
+Sabse asaan: Windows par `install.ps1` / Linux-macOS par `./install.sh` chalao — Victus + Ollama + model + brain config sab ek command me. Ya `victus brain-setup` se sirf brain setup karo. Manual steps:
+
 1. [ollama.com](https://ollama.com) se Ollama install karo (Windows/macOS/Linux).
 2. Model pull karo: `ollama pull qwen3:8b` (ya apna pasandeeda chhota model).
 3. Victus dashboard → Brain settings: Base URL `http://127.0.0.1:11434/v1`,
