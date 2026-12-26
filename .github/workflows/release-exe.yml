@@ -34,9 +34,12 @@ jobs:
         shell: cmd
         run: |
           dist\Victus.exe --help > smoke.txt 2>&1
-          if %ERRORLEVEL% neq 0 (type smoke.txt & exit /b 1)
+          set EC=%ERRORLEVEL%
+          echo EXE_EXIT=%EC%
+          for /f "tokens=*" %%L in (smoke.txt) do echo ::error::EXEOUT: %%L
           type smoke.txt
           dir dist\Victus.exe
+          if %EC% neq 0 exit /b %EC%
       - uses: actions/upload-artifact@v4
         if: failure()
         with:
