@@ -104,18 +104,32 @@
   .anode .botwrap{position:relative; display:none; transform:rotate(var(--rot, 0deg))}
   body.orb-zoom .anode .botwrap{display:block}
   body.orb-zoom .anode .dot{display:none}
-  .anode .char{width:82px; height:auto; display:block; overflow:visible; filter:drop-shadow(0 6px 10px rgba(0,0,0,.45))}
-  .anode.boss-node .char{width:112px}
+  .robot{width:84px; height:auto; display:block; overflow:visible; filter:drop-shadow(0 6px 10px rgba(0,0,0,.45))}
+  .anode.boss-node .robot{width:126px}
+  .anode.boss-node .botwrap::before{
+    content:""; position:absolute; left:50%; bottom:-8px; transform:translateX(-50%);
+    width:125%; height:20px; border-radius:50%; z-index:-1;
+    border:2px solid rgba(250,204,21,.75);
+    background:radial-gradient(ellipse, rgba(250,204,21,.28), rgba(250,204,21,.05) 65%, transparent 78%);
+    box-shadow:0 0 26px rgba(250,204,21,.3);
+  }
+  .vr{position:absolute; left:50%; top:42%; border-radius:50%; pointer-events:none; z-index:-1}
+  .anode.boss-node .vr1{width:200px; height:200px; border:1px dashed rgba(250,204,21,.55); animation:vrspin 24s linear infinite}
+  .anode.boss-node .vr2{width:258px; height:258px; border:1px dashed rgba(94,234,212,.4); animation:vrspin 38s linear infinite reverse}
+  @keyframes vrspin{from{transform:translate(-50%,-50%) rotate(0deg)}to{transform:translate(-50%,-50%) rotate(360deg)}}
   .anode .bubble{
     position:absolute; left:50%; bottom:100%; transform:translate(-50%,-4px) scale(.85);
-    background:rgba(3,10,24,.9); border:1px solid rgba(125,220,255,.5); color:#cffafe;
+    background:rgba(3,10,24,.92); border:1px solid rgba(125,220,255,.55); color:#cffafe;
     font-size:10px; line-height:1.35; padding:4px 9px; border-radius:10px; white-space:nowrap;
     opacity:0; transition:.25s; pointer-events:none; z-index:5;
   }
-  .anode .bubble::after{content:""; position:absolute; left:50%; bottom:-5px; transform:translateX(-50%); border:5px solid transparent; border-bottom:0; border-top-color:rgba(125,220,255,.5)}
+  .anode .bubble::after{content:""; position:absolute; left:50%; bottom:-5px; transform:translateX(-50%); border:5px solid transparent; border-bottom:0; border-top-color:rgba(125,220,255,.55)}
   .anode.working .bubble{opacity:1; transform:translate(-50%,-8px) scale(1)}
-  .mouth{transform-box:fill-box; transform-origin:center}
   .arm-r{transform-box:fill-box; transform-origin:top left}
+  .mind-gem{transform-box:fill-box; transform-origin:center; animation:gemPulse 2.6s ease-in-out infinite}
+  @keyframes gemPulse{0%,100%{opacity:.7}50%{opacity:1}}
+  .boss-node.receiving .mind-gem{animation:gemFlare .32s ease-out}
+  @keyframes gemFlare{0%{transform:scale(2)}100%{transform:scale(1)}}
   .anode .nm{
     font-size:10px; letter-spacing:.14em; font-weight:800; color:#cffafe; white-space:nowrap;
     background:rgba(3,10,24,.6); padding:2px 8px; border-radius:999px;
@@ -125,16 +139,33 @@
   body.orb-zoom .anode{opacity:1}
   body.orb-zoom .anode .nm, body.orb-zoom .anode .st{opacity:1}
   .anode.working{opacity:1}
-  .anode.working .char{animation:bob .7s ease-in-out infinite}
+  .anode.working .robot{animation:bob .7s ease-in-out infinite}
   .anode.working .dot{background:#5eead4; box-shadow:0 0 18px rgba(94,234,212,.95); animation:blink 1s infinite}
   .anode.working .arm-r{animation:wave 1s ease-in-out infinite alternate}
-  .anode.working .mouth{animation:talk .3s ease-in-out infinite alternate}
+  .anode.working .eye{filter:drop-shadow(0 0 6px rgba(165,243,252,.95))}
+  .anode.working .ant-tip{animation:blink 1s infinite}
   @keyframes bob{0%,100%{transform:translateY(0)}50%{transform:translateY(-4px)}}
   @keyframes wave{from{transform:rotate(0deg)}to{transform:rotate(-7deg)}}
-  @keyframes talk{from{transform:scaleY(.35)}to{transform:scaleY(1.6)}}
   .anode.working .nm{opacity:1; border-color:rgba(94,234,212,.65); color:#99f6e4}
   .anode.working .st{opacity:1; color:#5eead4}
-  .anode.idle .char{filter:saturate(.5) brightness(.75)}
+  .anode.idle .robot{filter:saturate(.5) brightness(.78)}
+  #flowSvg{position:absolute; inset:0; width:100%; height:100%; pointer-events:none; opacity:0; transition:opacity .4s}
+  body.orb-zoom #flowSvg{opacity:1}
+  .flow-line{stroke-width:.55; opacity:.32; stroke-dasharray:2.4 2; animation:flowdash 1.1s linear infinite}
+  .flow-line.hot{opacity:.95; stroke-width:.85}
+  @keyframes flowdash{to{stroke-dashoffset:-8.8}}
+  .packet{opacity:.95}
+  #miniLayer{position:absolute; inset:0; pointer-events:none; opacity:0; transition:opacity .5s}
+  body.orb-zoom #miniLayer{opacity:1}
+  .mini-bot{position:absolute; transform:translate(-50%,-50%)}
+  .mini-bot svg{width:100%; height:auto; display:block; overflow:visible; filter:drop-shadow(0 3px 6px rgba(0,0,0,.4))}
+  #mindStatus{
+    position:absolute; left:50%; bottom:4.5%; transform:translateX(-50%); z-index:6;
+    font-size:9.5px; letter-spacing:.18em; font-weight:700; color:#7dd3fc; white-space:nowrap;
+    background:rgba(3,10,24,.7); padding:4px 13px; border-radius:999px;
+    border:1px solid rgba(125,220,255,.35); opacity:0; transition:opacity .4s; pointer-events:none;
+  }
+  body.orb-zoom #mindStatus{opacity:1}
   .ring{position:absolute; border-radius:50%; pointer-events:none}
   .ring-a{inset:0; border:1px solid rgba(125,220,255,.35); animation:spin 26s linear infinite}
   .ring-a::after{content:""; position:absolute; top:-4px; left:50%; width:8px; height:8px; border-radius:50%; background:var(--accent2); box-shadow:0 0 14px var(--accent2)}
@@ -302,13 +333,16 @@
       <div class="brain-core"></div>
       <canvas id="brainCanvas" aria-label="Victus brain"></canvas>
       <div class="ring ring-a"></div>
+      <svg id="flowSvg" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"></svg>
+      <div id="miniLayer" aria-label="Mini agent robots inside the mindspace"></div>
       <div id="agentLayer" aria-label="Agents inside the brain"></div>
       <div class="holo-table"></div>
+      <div id="mindStatus">MINDSPACE ONLINE — AWAITING REPORTS</div>
       <span class="corner c-tl"></span><span class="corner c-tr"></span><span class="corner c-bl"></span><span class="corner c-br"></span>
     </div>
     <div class="orb-status" id="orbStatus">Ready</div>
     <div class="orb-sub" id="orbSub">local mode</div>
-    <div class="orb-hint">Orb pe click karke andar zoom karo — dekho kaun sa agent kaam kar raha hai.</div>
+    <div class="orb-hint">Orb pe click = Victus ke Mindspace ke andar — agents BOSS ko report karte hain.</div>
   </section>
 
   <section class="chat-panel" id="chatPanel">
@@ -979,14 +1013,14 @@ document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeChat(
 })();
 /* ---- agents inside the brain: zoom the orb to see them ---- */
 const AGENTS_UI = [
-  {name: 'boss', label: 'BOSS', x: 50, y: 34, c: '#facc15', skin: '#e8b98a', hair: '#cbd5e1', pose: 'boss', rot: '0deg'},
-  {name: 'coding', label: 'CODING', x: 15, y: 26, c: '#38bdf8', skin: '#b07a4f', hair: '#1f2937', pose: 'coding', rot: '12deg'},
-  {name: 'research', label: 'RESEARCH', x: 13, y: 56, c: '#a78bfa', skin: '#8d5a3b', hair: '#111827', pose: 'research', rot: '16deg'},
-  {name: 'voice', label: 'VOICE', x: 85, y: 26, c: '#5eead4', skin: '#f1c27d', hair: '#374151', pose: 'voice', rot: '-12deg'},
-  {name: 'app', label: 'APP', x: 87, y: 56, c: '#fb923c', skin: '#c68642', hair: '#0f172a', pose: 'app', rot: '-16deg'},
-  {name: 'media', label: 'MEDIA', x: 50, y: 79, c: '#f472b6', skin: '#e0ac69', hair: '#7c2d12', pose: 'media', rot: '0deg'}
+  {name: 'boss', label: 'BOSS', x: 50, y: 36, c: '#facc15', pose: 'vision', rot: '0deg'},
+  {name: 'coding', label: 'CODING', x: 15, y: 26, c: '#38bdf8', pose: 'coding', rot: '12deg'},
+  {name: 'research', label: 'RESEARCH', x: 13, y: 56, c: '#a78bfa', pose: 'research', rot: '16deg'},
+  {name: 'voice', label: 'VOICE', x: 85, y: 26, c: '#5eead4', pose: 'voice', rot: '-12deg'},
+  {name: 'app', label: 'APP', x: 87, y: 56, c: '#fb923c', pose: 'app', rot: '-16deg'},
+  {name: 'media', label: 'MEDIA', x: 50, y: 79, c: '#f472b6', pose: 'media', rot: '0deg'}
 ];
-const agentEls = {};
+const agentEls = {}; const flowLines = {}; const agentWorking = {};
 function setAgentUI(name, working, statusLabel, bubbleText) {
   const el = agentEls[name];
   if (!el) return;
@@ -996,54 +1030,94 @@ function setAgentUI(name, working, statusLabel, bubbleText) {
   if (st) st.textContent = statusLabel || (working ? 'WORKING' : 'IDLE');
   const bub = el.querySelector('.bubble');
   if (bub && bubbleText) bub.textContent = bubbleText;
-}
-function charSVG(a) {
-  const suit = '#1e293b';
-  let armL = '<path d="M30 48 L18 70" stroke="' + suit + '" stroke-width="7" stroke-linecap="round" fill="none"/><circle cx="16" cy="72" r="4.5" fill="' + a.skin + '"/>';
-  let armR = '<path d="M50 48 L62 70" stroke="' + suit + '" stroke-width="7" stroke-linecap="round" fill="none"/><circle cx="64" cy="72" r="4.5" fill="' + a.skin + '"/>';
-  let extra = '';
-  if (a.pose === 'boss') {
-    armL = '<path d="M30 48 L24 66" stroke="' + suit + '" stroke-width="7" stroke-linecap="round" fill="none"/><circle cx="23" cy="68" r="4.5" fill="' + a.skin + '"/>';
-    armR = '<path d="M50 48 L56 66" stroke="' + suit + '" stroke-width="7" stroke-linecap="round" fill="none"/><circle cx="57" cy="68" r="4.5" fill="' + a.skin + '"/>';
-    extra = '<circle cx="29" cy="45" r="3.5" fill="' + a.c + '"/><circle cx="51" cy="45" r="3.5" fill="' + a.c + '"/>';
-  } else if (a.pose === 'coding') {
-    armL = '<path d="M30 48 L22 62 L31 70" stroke="' + suit + '" stroke-width="7" stroke-linecap="round" fill="none"/><circle cx="32" cy="71" r="4" fill="' + a.skin + '"/>';
-    armR = '<path d="M50 48 L58 62 L49 70" stroke="' + suit + '" stroke-width="7" stroke-linecap="round" fill="none"/><circle cx="48" cy="71" r="4" fill="' + a.skin + '"/>';
-    extra = '<rect x="31" y="63" width="18" height="12" rx="2" fill="#0f172a" stroke="' + a.c + '" stroke-width="1.5"/><rect x="34" y="66" width="12" height="2" fill="' + a.c + '"/>';
-  } else if (a.pose === 'research') {
-    armR = '<path d="M50 48 L63 33" stroke="' + suit + '" stroke-width="7" stroke-linecap="round" fill="none"/><circle cx="65" cy="30" r="4.5" fill="' + a.skin + '"/><path d="M65 30 L71 23" stroke="' + a.skin + '" stroke-width="2.5" stroke-linecap="round"/>';
-  } else if (a.pose === 'voice') {
-    armR = '<path d="M50 48 L59 38" stroke="' + suit + '" stroke-width="7" stroke-linecap="round" fill="none"/><circle cx="60" cy="35" r="4.5" fill="' + a.skin + '"/>';
-    extra = '<path d="M27 22 a13 13 0 0 1 26 0" fill="none" stroke="#0f172a" stroke-width="3"/><rect x="24" y="20" width="6" height="9" rx="3" fill="#0f172a"/><rect x="50" y="20" width="6" height="9" rx="3" fill="#0f172a"/><path d="M53 28 Q48 36 42 35" fill="none" stroke="#0f172a" stroke-width="2"/><circle cx="41" cy="35" r="2" fill="' + a.c + '"/>';
-  } else if (a.pose === 'app') {
-    armR = '<path d="M50 48 L61 54" stroke="' + suit + '" stroke-width="7" stroke-linecap="round" fill="none"/><circle cx="62" cy="55" r="4.5" fill="' + a.skin + '"/>';
-    extra = '<rect x="58" y="40" width="9" height="15" rx="2" fill="#0f172a" stroke="' + a.c + '" stroke-width="1.5"/><rect x="60" y="43" width="5" height="7" fill="' + a.c + '"/>';
-  } else if (a.pose === 'media') {
-    armL = '<path d="M30 48 L34 64" stroke="' + suit + '" stroke-width="7" stroke-linecap="round" fill="none"/><circle cx="35" cy="66" r="4" fill="' + a.skin + '"/>';
-    armR = '<path d="M50 48 L46 64" stroke="' + suit + '" stroke-width="7" stroke-linecap="round" fill="none"/><circle cx="45" cy="66" r="4" fill="' + a.skin + '"/>';
-    extra = '<rect x="32" y="58" width="16" height="11" rx="2" fill="#0f172a" stroke="' + a.c + '" stroke-width="1.5"/><circle cx="40" cy="63.5" r="3.2" fill="none" stroke="' + a.c + '" stroke-width="1.6"/><circle cx="40" cy="63.5" r="1.2" fill="' + a.c + '"/>';
+  agentWorking[name] = !!working;
+  const fl = flowLines[name];
+  if (fl) fl.classList.toggle('hot', !!working);
+  const ms = $('mindStatus');
+  if (ms) {
+    let n = 0;
+    Object.keys(agentWorking).forEach(k => { if (k !== 'boss' && agentWorking[k]) n++; });
+    ms.textContent = n ? ('MINDSPACE — ' + n + ' AGENT' + (n > 1 ? 'S' : '') + ' REPORTING TO BOSS') : 'MINDSPACE ONLINE — AWAITING REPORTS';
   }
-  const hairExtra = a.pose === 'research' ? '<circle cx="52" cy="10" r="5" fill="' + a.hair + '"/>'
-    : a.pose === 'media' ? '<ellipse cx="54" cy="24" rx="4" ry="9" fill="' + a.hair + '" transform="rotate(14 54 24)"/>' : '';
-  return '<svg class="char" viewBox="0 0 80 112" aria-hidden="true">'
-    + '<rect x="31" y="76" width="7" height="24" rx="3" fill="#0b1220"/><rect x="43" y="76" width="7" height="24" rx="3" fill="#0b1220"/>'
-    + '<ellipse cx="34" cy="102" rx="6" ry="3" fill="#020617"/><ellipse cx="47" cy="102" rx="6" ry="3" fill="#020617"/>'
+}
+function visionSVG() {
+  return '<svg class="robot vision-bot" viewBox="0 0 120 168" aria-hidden="true">'
+    + '<path d="M22 62 Q60 30 98 62 L105 142 Q60 160 15 142 Z" fill="#2f4a0e" opacity=".8"/>'
+    + '<rect x="48" y="118" width="9" height="34" rx="4" fill="#450a0a"/><rect x="63" y="118" width="9" height="34" rx="4" fill="#450a0a"/>'
+    + '<ellipse cx="51" cy="154" rx="8" ry="3.5" fill="#290505"/><ellipse cx="69" cy="154" rx="8" ry="3.5" fill="#290505"/>'
+    + '<g class="arm arm-l"><path d="M34 60 L20 96" stroke="#7f1d1d" stroke-width="10" stroke-linecap="round" fill="none"/><path d="M27 78 L23 90" stroke="#ca8a04" stroke-width="4" stroke-linecap="round"/><circle cx="19" cy="101" r="6" fill="#991b1b"/></g>'
+    + '<g class="arm arm-r"><path d="M86 60 L100 96" stroke="#7f1d1d" stroke-width="10" stroke-linecap="round" fill="none"/><path d="M93 78 L97 90" stroke="#ca8a04" stroke-width="4" stroke-linecap="round"/><circle cx="101" cy="101" r="6" fill="#991b1b"/></g>'
+    + '<path d="M34 56 Q60 44 86 56 L90 112 Q60 124 30 112 Z" fill="#7f1d1d"/>'
+    + '<path d="M44 58 L76 58 L74 86 L46 86 Z" fill="#991b1b" opacity=".85"/>'
+    + '<path d="M60 62 L60 82 M60 70 L50 76 M60 70 L70 76" stroke="#facc15" stroke-width="2" fill="none" stroke-linecap="round"/>'
+    + '<circle cx="60" cy="70" r="4" fill="#facc15"/>'
+    + '<ellipse cx="31" cy="58" rx="10" ry="7" fill="#b45309"/><ellipse cx="89" cy="58" rx="10" ry="7" fill="#b45309"/>'
+    + '<rect x="42" y="104" width="36" height="6" rx="3" fill="#ca8a04"/>'
+    + '<rect x="53" y="40" width="14" height="10" rx="2" fill="#b45309"/>'
+    + '<circle cx="36" cy="36" r="5" fill="#ca8a04"/><circle cx="84" cy="36" r="5" fill="#ca8a04"/>'
+    + '<circle cx="36" cy="36" r="2" fill="#451a03"/><circle cx="84" cy="36" r="2" fill="#451a03"/>'
+    + '<path d="M36 40 Q36 14 60 14 Q84 14 84 40 Q84 52 74 54 L46 54 Q36 50 36 40 Z" fill="#991b1b"/>'
+    + '<ellipse cx="60" cy="34" rx="17" ry="15" fill="#b91c1c" opacity=".55"/>'
+    + '<path d="M58 20 Q46 22 40 33 M62 20 Q74 22 80 33" stroke="#facc15" stroke-width="2" fill="none" stroke-linecap="round"/>'
+    + '<path class="eye" d="M45 34 L55 33 L54 37.5 L46 37.5 Z" fill="#fde68a"/>'
+    + '<path class="eye" d="M65 33 L75 34 L74 37.5 L66 37.5 Z" fill="#fde68a"/>'
+    + '<path d="M54 46 Q60 49 66 46" stroke="#fca5a5" stroke-width="2" fill="none" stroke-linecap="round"/>'
+    + '<circle cx="60" cy="20" r="8" fill="none" stroke="#facc15" stroke-width="2"/>'
+    + '<circle class="mind-gem" cx="60" cy="20" r="5.5" fill="#facc15"/>'
+    + '</svg>';
+}
+function robotSVG(a) {
+  const c = a.c;
+  let armL = '<path d="M27 54 L16 68" stroke="#334155" stroke-width="6.5" stroke-linecap="round" fill="none"/><circle cx="15" cy="70" r="3.5" fill="#94a3b8"/>';
+  let armR = '<path d="M53 54 L64 68" stroke="#334155" stroke-width="6.5" stroke-linecap="round" fill="none"/><circle cx="65" cy="70" r="3.5" fill="#94a3b8"/>';
+  let extra = '';
+  if (a.pose === 'coding') {
+    armL = '<path d="M27 54 L20 66 L30 74" stroke="#334155" stroke-width="6.5" stroke-linecap="round" fill="none"/><circle cx="31" cy="75" r="3.2" fill="#94a3b8"/>';
+    armR = '<path d="M53 54 L60 66 L50 74" stroke="#334155" stroke-width="6.5" stroke-linecap="round" fill="none"/><circle cx="49" cy="75" r="3.2" fill="#94a3b8"/>';
+    extra = '<rect x="29" y="71" width="22" height="8" rx="2" fill="#0f172a" stroke="' + c + '" stroke-width="1.4"/><path d="M32 75 L38 75 M41 75 L48 75" stroke="' + c + '" stroke-width="1.4" stroke-linecap="round"/>';
+  } else if (a.pose === 'research') {
+    armR = '<path d="M53 54 L64 41" stroke="#334155" stroke-width="6.5" stroke-linecap="round" fill="none"/><circle cx="65" cy="39" r="3.5" fill="#94a3b8"/>';
+    extra = '<circle cx="69" cy="30" r="6.5" fill="rgba(125,220,255,.22)" stroke="' + c + '" stroke-width="2"/><path d="M65 36 L61 42" stroke="#94a3b8" stroke-width="2.5" stroke-linecap="round"/>';
+  } else if (a.pose === 'voice') {
+    armR = '<path d="M53 54 L60 41 L55 33" stroke="#334155" stroke-width="6.5" stroke-linecap="round" fill="none"/><circle cx="55" cy="31" r="3.5" fill="#94a3b8"/>';
+    extra = '<path d="M28 27 a12 12 0 0 1 24 0" fill="none" stroke="#0f172a" stroke-width="3.5"/><rect x="24.5" y="24" width="5.5" height="9" rx="2.5" fill="#0f172a"/><rect x="50" y="24" width="5.5" height="9" rx="2.5" fill="#0f172a"/><path d="M53 32 Q47 39 42 38" fill="none" stroke="#0f172a" stroke-width="2"/><circle cx="41" cy="38" r="2" fill="' + c + '"/>';
+  } else if (a.pose === 'app') {
+    armR = '<path d="M53 54 L62 45" stroke="#334155" stroke-width="6.5" stroke-linecap="round" fill="none"/><circle cx="63" cy="43" r="3.5" fill="#94a3b8"/>';
+    extra = '<rect x="59" y="28" width="10" height="16" rx="2.5" fill="#0f172a" stroke="' + c + '" stroke-width="1.5"/><rect x="61.5" y="31" width="5" height="8" fill="' + c + '" opacity=".85"/>';
+  } else if (a.pose === 'media') {
+    armL = '<path d="M27 54 L31 68" stroke="#334155" stroke-width="6.5" stroke-linecap="round" fill="none"/><circle cx="32" cy="70" r="3.2" fill="#94a3b8"/>';
+    armR = '<path d="M53 54 L49 68" stroke="#334155" stroke-width="6.5" stroke-linecap="round" fill="none"/><circle cx="48" cy="70" r="3.2" fill="#94a3b8"/>';
+    extra = '<rect x="30" y="63" width="20" height="13" rx="3" fill="#0f172a" stroke="' + c + '" stroke-width="1.5"/><circle cx="40" cy="69.5" r="4.2" fill="none" stroke="' + c + '" stroke-width="1.8"/><circle cx="40" cy="69.5" r="1.6" fill="' + c + '"/>';
+  }
+  return '<svg class="robot" viewBox="0 0 80 104" aria-hidden="true">'
+    + '<path d="M24 92 L56 92 L52 102 L28 102 Z" fill="#0f172a"/><rect x="31" y="95.5" width="18" height="2.4" rx="1.2" fill="' + c + '"/>'
+    + '<rect x="32" y="78" width="6" height="14" rx="3" fill="#1e293b"/><rect x="42" y="78" width="6" height="14" rx="3" fill="#1e293b"/>'
     + '<g class="arm arm-l">' + armL + '</g><g class="arm arm-r">' + armR + '</g>'
-    + '<path d="M28 44 Q40 38 52 44 L55 76 Q40 82 25 76 Z" fill="' + suit + '"/>'
-    + '<path d="M35 42 L45 42 L40 54 Z" fill="#e2e8f0"/>'
-    + '<rect x="39" y="54" width="2.5" height="18" fill="' + a.c + '"/>'
-    + '<circle cx="40" cy="57" r="2.4" fill="' + a.c + '"/>'
+    + '<rect x="26" y="48" width="28" height="32" rx="7" fill="#334155" stroke="#64748b" stroke-width="1"/>'
+    + '<circle cx="40" cy="60" r="4" fill="' + c + '"/>'
+    + '<path d="M32 70 L48 70 M32 75 L44 75" stroke="#64748b" stroke-width="1.6" stroke-linecap="round"/>'
     + extra
-    + '<rect x="36" y="33" width="8" height="7" rx="2" fill="' + a.skin + '"/>'
-    + '<circle cx="27" cy="24" r="3" fill="' + a.skin + '"/><circle cx="53" cy="24" r="3" fill="' + a.skin + '"/>'
-    + '<circle cx="40" cy="22" r="13" fill="' + a.skin + '"/>'
-    + '<path d="M27 21 Q28 8 40 8 Q52 8 53 21 Q46 14 40 15 Q33 14 27 21 Z" fill="' + a.hair + '"/>'
-    + hairExtra
-    + '<path d="M31 20 Q35 18 38 20" stroke="#1f2937" stroke-width="1.6" fill="none" stroke-linecap="round"/>'
-    + '<path d="M42 20 Q45 18 49 20" stroke="#1f2937" stroke-width="1.6" fill="none" stroke-linecap="round"/>'
-    + '<circle cx="35" cy="24" r="1.8" fill="#1f2937"/><circle cx="45" cy="24" r="1.8" fill="#1f2937"/>'
-    + '<path d="M40 25 L39 28" stroke="#b45309" stroke-width="1.2" stroke-linecap="round"/>'
-    + '<path class="mouth" d="M35 30 Q40 33.5 45 30" stroke="#9a3412" stroke-width="1.8" fill="none" stroke-linecap="round"/>'
+    + '<rect x="36" y="41" width="8" height="7" rx="2" fill="#64748b"/>'
+    + '<line x1="40" y1="14" x2="40" y2="7" stroke="#94a3b8" stroke-width="2"/><circle class="ant-tip" cx="40" cy="5.5" r="2.6" fill="' + c + '"/>'
+    + '<rect x="24" y="14" width="32" height="28" rx="10" fill="#475569" stroke="#94a3b8" stroke-width="1"/>'
+    + '<rect x="28" y="19" width="24" height="16" rx="7" fill="#0b1220"/>'
+    + '<circle cx="24" cy="28" r="2.2" fill="#94a3b8"/><circle cx="56" cy="28" r="2.2" fill="#94a3b8"/>'
+    + '<rect class="eye visor" x="32.5" y="25" width="5" height="3.6" rx="1.8" fill="' + c + '"/>'
+    + '<rect class="eye visor" x="42.5" y="25" width="5" height="3.6" rx="1.8" fill="' + c + '"/>'
+    + '<rect x="37" y="31" width="6" height="1.6" rx=".8" fill="' + c + '" opacity=".7"/>'
+    + '</svg>';
+}
+function miniSVG(c) {
+  return '<svg viewBox="0 0 40 48" aria-hidden="true">'
+    + '<ellipse cx="20" cy="44" rx="9" ry="2.5" fill="' + c + '" opacity=".35"/>'
+    + '<path d="M12 28 L7 34" stroke="#475569" stroke-width="3" stroke-linecap="round"/><path d="M28 28 L33 34" stroke="#475569" stroke-width="3" stroke-linecap="round"/>'
+    + '<circle cx="7" cy="35" r="1.9" fill="#94a3b8"/><circle cx="33" cy="35" r="1.9" fill="#94a3b8"/>'
+    + '<rect x="12" y="24" width="16" height="14" rx="5" fill="#334155" stroke="#64748b"/>'
+    + '<circle cx="20" cy="31" r="2.2" fill="' + c + '"/>'
+    + '<line x1="20" y1="8" x2="20" y2="3.5" stroke="#94a3b8" stroke-width="1.6"/><circle cx="20" cy="2.6" r="1.8" fill="' + c + '"/>'
+    + '<rect x="11" y="8" width="18" height="15" rx="7" fill="#475569" stroke="#94a3b8"/>'
+    + '<rect x="14" y="12" width="12" height="8" rx="4" fill="#0b1220"/>'
+    + '<circle class="eye" cx="20" cy="16" r="2" fill="' + c + '"/>'
     + '</svg>';
 }
 (function buildAgents() {
@@ -1058,7 +1132,13 @@ function charSVG(a) {
     const dot = document.createElement('span'); dot.className = 'dot';
     const botwrap = document.createElement('div'); botwrap.className = 'botwrap';
     botwrap.style.setProperty('--rot', a.rot || '0deg');
-    botwrap.innerHTML = charSVG(a);
+    botwrap.innerHTML = (a.name === 'boss') ? visionSVG() : robotSVG(a);
+    if (a.name === 'boss') {
+      const r2 = document.createElement('span'); r2.className = 'vr vr2';
+      const r1 = document.createElement('span'); r1.className = 'vr vr1';
+      botwrap.insertBefore(r2, botwrap.firstChild);
+      botwrap.insertBefore(r1, botwrap.firstChild);
+    }
     const bub = document.createElement('span'); bub.className = 'bubble'; bub.textContent = '';
     botwrap.appendChild(bub);
     const nm = document.createElement('span'); nm.className = 'nm'; nm.textContent = a.label;
@@ -1071,6 +1151,71 @@ function charSVG(a) {
     document.body.classList.toggle('orb-zoom');
   });
 })();
+const SVGNS = 'http://www.w3.org/2000/svg';
+(function buildFlow() {
+  const fs = $('flowSvg'); if (!fs) return;
+  AGENTS_UI.filter(a => a.name !== 'boss').forEach(a => {
+    const ln = document.createElementNS(SVGNS, 'line');
+    ln.setAttribute('x1', a.x); ln.setAttribute('y1', a.y);
+    ln.setAttribute('x2', '50'); ln.setAttribute('y2', '36');
+    ln.setAttribute('stroke', a.c); ln.setAttribute('class', 'flow-line');
+    ln.setAttribute('data-agent', a.name);
+    fs.appendChild(ln); flowLines[a.name] = ln;
+  });
+})();
+const minis = [];
+(function buildMinis() {
+  const layer = $('miniLayer'); if (!layer) return;
+  const cols = ['#38bdf8', '#5eead4', '#a78bfa', '#facc15', '#fb923c', '#f472b6', '#7dd3fc', '#99f6e4', '#c4b5fd', '#fda4af'];
+  for (let i = 0; i < 22; i++) {
+    const d = document.createElement('div'); d.className = 'mini-bot';
+    d.style.width = (24 + (i % 3) * 6) + 'px';
+    d.innerHTML = miniSVG(cols[i % cols.length]);
+    layer.appendChild(d);
+    minis.push({el: d, r: 15 + (i % 5) * 6.5, sp: (0.055 + (i % 4) * 0.018) * (i % 2 ? -1 : 1), ph: i * 0.83 + (i % 3), bob: i * 1.37});
+  }
+})();
+const packets = [];
+let lastPacketAt = 0;
+function spawnPacket(from) {
+  const fs = $('flowSvg'); if (!fs || packets.length >= 26) return;
+  const c = document.createElementNS(SVGNS, 'circle');
+  c.setAttribute('r', '1.15'); c.setAttribute('class', 'packet'); c.setAttribute('fill', from.c);
+  c.setAttribute('cx', from.x); c.setAttribute('cy', from.y);
+  fs.appendChild(c);
+  packets.push({el: c, x0: from.x, y0: from.y, x1: 50, y1: 36, t: 0, sp: 0.011 + Math.random() * 0.01});
+}
+function pulseGem() {
+  const b = agentEls['boss']; if (!b) return;
+  b.classList.add('receiving');
+  setTimeout(() => b.classList.remove('receiving'), 320);
+}
+function mindFrame(ts) {
+  requestAnimationFrame(mindFrame);
+  if (!document.body.classList.contains('orb-zoom')) return;
+  const now = (typeof ts === 'number') ? ts : Date.now();
+  minis.forEach(m => {
+    m.ph += m.sp * 0.016;
+    const x = 50 + Math.cos(m.ph) * m.r;
+    const y = 40 + Math.sin(m.ph) * m.r * 0.82 + Math.sin(now / 650 + m.bob) * 0.9;
+    m.el.style.left = x + '%'; m.el.style.top = y + '%';
+    m.el.style.transform = 'translate(-50%,-50%) rotate(' + (Math.cos(m.ph) >= 0 ? 7 : -7) + 'deg)';
+  });
+  const busyNames = AGENTS_UI.filter(a => a.name !== 'boss' && agentWorking[a.name]);
+  if (now - lastPacketAt > (busyNames.length ? 240 : 850)) {
+    lastPacketAt = now;
+    const pool = AGENTS_UI.filter(a => a.name !== 'boss');
+    const src = busyNames.length ? busyNames : pool;
+    spawnPacket(src[Math.floor(Math.random() * src.length)]);
+  }
+  for (let i = packets.length - 1; i >= 0; i--) {
+    const pk = packets[i]; pk.t += pk.sp;
+    if (pk.t >= 1) { pk.el.remove(); packets.splice(i, 1); pulseGem(); continue; }
+    pk.el.setAttribute('cx', pk.x0 + (pk.x1 - pk.x0) * pk.t);
+    pk.el.setAttribute('cy', pk.y0 + (pk.y1 - pk.y0) * pk.t);
+  }
+}
+requestAnimationFrame(mindFrame);
 async function pollAgents() {
   try {
     const d = await api('/tasks', undefined, 15000);
