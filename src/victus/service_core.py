@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import json
 import os
 import sqlite3
 from collections.abc import Callable, Mapping
@@ -12,6 +11,7 @@ from typing import Any, cast
 from . import (
     agents,
     app_control,
+    cognitive,
     commands,
     mcp,
     planner,
@@ -452,26 +452,52 @@ class CoreMixin(ServiceBase):
             complexity=("complex" if len(instruction) > 300 else "standard"),
             privacy=_privacy,
         )
-        mem = self.recent_memory(instruction, limit=3)
-        mem_context = json.dumps(mem, ensure_ascii=False)[:1500] if mem else ""
-        ctx = (
-            "profile=" + self.profile_context() + (" memory=" + mem_context if mem_context else "")
-        )
+        mem = self.recent_memory(instruction, limit=6)
         _learned = self._brain_learned_context(instruction)
-        if _learned:
-            ctx += " brain_learned=" + _learned
-        if _sb:
-            ctx += f" self_brain_suggestion: agent={_sb['agent']} (conf {float(_sb.get('agent_conf') or 0):.2f}), top_capability={_sb.get('capability', '')}"
-        plan = planner.make_plan(
-            instruction,
-            gateway=gw,
-            model=model,
-            allowed_capabilities=set(agent.capabilities),
-            agent_name=agent.name,
-            context=ctx,
+        _sb_line = (
+            f"self_brain_suggestion: agent={_sb['agent']} (conf {float(_sb.get('agent_conf') or 0):.2f}), top_capability={_sb.get('capability', '')}"
+            if _sb
+            else ""
         )
-        steps = plan["steps"]
-        source = plan.get("source", "rule")
+        ctx = cognitive.build_context(
+            query=instruction,
+            profile_text=self.profile_context(),
+            memories=mem,
+            learned=_learned,
+            suggestion=_sb_line,
+        )
+        intent = cognitive.understand(instruction)
+        hier: dict[str, Any] | None = None
+        if intent.complexity == "complex":
+            try:
+                hier = planner.hierarchical_plan(
+                    instruction,
+                    gateway=gw,
+                    model=model,
+                    allowed_capabilities=set(agent.capabilities),
+                    agent_name=agent.name,
+                    context=ctx,
+                )
+            except Exception:
+                hier = None
+        if hier and len(hier.get("missions") or []) > 1:
+            steps = hier["steps"]
+            source = str(hier.get("source", "hierarchical"))
+            plan_model = hier.get("model") or model
+            missions_meta = hier["missions"]
+        else:
+            plan = planner.make_plan(
+                instruction,
+                gateway=gw,
+                model=model,
+                allowed_capabilities=set(agent.capabilities),
+                agent_name=agent.name,
+                context=ctx,
+            )
+            steps = plan["steps"]
+            source = plan.get("source", "rule")
+            plan_model = plan.get("model") or model
+            missions_meta = []
         store.append(
             id=new_id("ev"),
             type="plan.proposed",
@@ -481,8 +507,11 @@ class CoreMixin(ServiceBase):
             payload={
                 "steps": steps,
                 "source": source,
-                "model": plan.get("model"),
+                "model": plan_model,
                 "agent": agent.name,
+                "intent": intent.to_dict(),
+                "missions": missions_meta,
+                "hierarchical": bool(missions_meta),
             },
         )
         self.remember(
@@ -496,8 +525,11 @@ class CoreMixin(ServiceBase):
             "instruction": instruction,
             "steps": steps,
             "source": source,
-            "model": plan.get("model") or model,
+            "model": plan_model,
             "agent": {"name": agent.name, "title": agent.title},
+            "intent": intent.to_dict(),
+            "missions": missions_meta,
+            "hierarchical": bool(missions_meta),
         }
 
     def task_state(self, task_id: str) -> tasks.TaskState:

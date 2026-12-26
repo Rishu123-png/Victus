@@ -10,8 +10,8 @@ import urllib.parse
 from collections.abc import Mapping
 from typing import Any, cast
 
+from . import cognitive, tasks
 from . import reminders as reminder_mod
-from . import tasks
 from .gateway import Gateway, require_keys
 
 ALLOWED_CAPABILITIES = {
@@ -876,3 +876,125 @@ def make_plan(
     plan = rule_plan(instruction, allowed_capabilities=allowed)
     plan["source"] = "rule"
     return plan
+
+
+# ---------------------------------------------------------------------------
+# Hierarchical planning (Phase 5): GOAL -> MISSIONs -> step DAGs.
+# Har mission apna chhota DAG hai (max 5 steps); missions sequence me chalte
+# hain (agla mission pichhle ke last step par depend karta hai). Flattened
+# steps ek hi task me execute hote hain — isliye approval pause/resume aur
+# event-fold recovery bilkul waise hi kaam karte hain jaise flat plans par.
+# Mission grouping step-id prefix (m1.s1) aur task payload metadata se milti hai.
+# ---------------------------------------------------------------------------
+
+MAX_MISSIONS = 5
+MAX_STEPS_PER_MISSION = 5
+MAX_TOTAL_STEPS = 25
+
+
+def validate_hierarchical(
+    goal: str,
+    missions_raw: list[dict[str, Any]],
+    *,
+    allowed_capabilities: set[str] | None = None,
+) -> dict[str, Any]:
+    """Missions ko validate karke ek flattened, DAG-valid plan banao."""
+    if not isinstance(missions_raw, list) or not missions_raw:
+        raise ValueError("hierarchical plan needs at least one mission")
+    if len(missions_raw) > MAX_MISSIONS:
+        raise ValueError(f"too many missions ({len(missions_raw)} > max {MAX_MISSIONS})")
+    flat: list[dict[str, Any]] = []
+    missions: list[dict[str, Any]] = []
+    prev_last: str | None = None
+    for i, mraw in enumerate(missions_raw):
+        if (
+            not isinstance(mraw, dict)
+            or not isinstance(mraw.get("steps"), list)
+            or not mraw["steps"]
+        ):
+            raise ValueError(f"mission {i + 1} has no steps")
+        if len(mraw["steps"]) > MAX_STEPS_PER_MISSION:
+            raise ValueError(
+                f"mission {i + 1} has {len(mraw['steps'])} steps (max {MAX_STEPS_PER_MISSION})"
+            )
+        validated = validate_plan(
+            {"steps": mraw["steps"]},
+            max_steps=MAX_STEPS_PER_MISSION,
+            allowed_capabilities=allowed_capabilities,
+        )["steps"]
+        prefix = f"m{i + 1}"
+        id_map = {str(s["id"]): f"{prefix}.{s['id']}" for s in validated}
+        step_ids: list[str] = []
+        for j, s in enumerate(validated):
+            ns = dict(s)
+            ns["id"] = id_map[str(s["id"])]
+            deps = [id_map.get(str(d), str(d)) for d in s.get("depends_on", [])]
+            if j == 0 and prev_last is not None:
+                deps = [prev_last, *deps]
+            ns["depends_on"] = deps
+            flat.append(ns)
+            step_ids.append(ns["id"])
+        if step_ids:
+            prev_last = step_ids[-1]
+        missions.append(
+            {
+                "id": prefix,
+                "title": str(mraw.get("title") or f"Mission {i + 1}")[:120],
+                "step_ids": step_ids,
+            }
+        )
+    checked = validate_plan(
+        {"steps": flat},
+        max_steps=MAX_TOTAL_STEPS,
+        allowed_capabilities=allowed_capabilities,
+    )
+    return {
+        "goal": goal,
+        "missions": missions,
+        "steps": checked["steps"],
+        "budget": {
+            "max_missions": MAX_MISSIONS,
+            "max_steps_per_mission": MAX_STEPS_PER_MISSION,
+            "max_total_steps": MAX_TOTAL_STEPS,
+        },
+    }
+
+
+def hierarchical_plan(
+    instruction: str,
+    *,
+    gateway: Gateway | None = None,
+    model: str | None = None,
+    allowed_capabilities: set[str] | None = None,
+    agent_name: str | None = None,
+    context: str = "",
+) -> dict[str, Any] | None:
+    """Complex multi-clause instruction ko missions me todo; single ho to None.
+
+    Har clause apna plan banta hai (gateway ho to wahi, warna rules) — har
+    mission phir bhi ≤5 steps ke validated DAG se guzarta hai.
+    """
+    clauses = cognitive.split_clauses(instruction)
+    if len(clauses) < 2:
+        return None
+    missions_raw: list[dict[str, Any]] = []
+    sources: list[str] = []
+    for clause in clauses[:MAX_MISSIONS]:
+        sub = make_plan(
+            clause,
+            gateway=gateway,
+            model=model,
+            allowed_capabilities=allowed_capabilities,
+            agent_name=agent_name,
+            context=context,
+        )
+        sources.append(str(sub.get("source", "rule")))
+        missions_raw.append({"title": clause, "steps": sub["steps"]})
+    out = validate_hierarchical(
+        instruction.strip(), missions_raw, allowed_capabilities=allowed_capabilities
+    )
+    out["source"] = (
+        "hierarchical_gateway" if any(s == "gateway" for s in sources) else "hierarchical_rule"
+    )
+    out["model"] = model
+    return out

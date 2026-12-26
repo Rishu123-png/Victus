@@ -46,6 +46,44 @@ class MissionMixin(ServiceBase):
             "next_actions": next_actions,
             "summary": f"Mission {status}. agent={((plan.get('agent') or {}).get('name'))} steps={len(plan.get('steps') or [])}",
         }
+        if plan.get("missions"):
+            try:
+                _st = self.task_state(plan["task_id"])
+                _done, _failed = _st.completed, _st.failed
+                _active = _st.awaiting | _st.started
+            except Exception:
+                _done, _failed, _active = set(), set(), set()
+            _progress: list[dict[str, Any]] = []
+            for _m in plan["missions"]:
+                _stats = [
+                    "completed"
+                    if sid in _done
+                    else "failed"
+                    if sid in _failed
+                    else "active"
+                    if sid in _active
+                    else "pending"
+                    for sid in _m.get("step_ids", [])
+                ]
+                if _stats and all(x == "completed" for x in _stats):
+                    _ms = "completed"
+                elif any(x == "failed" for x in _stats):
+                    _ms = "failed"
+                elif any(x in {"active", "awaiting_approval", "running"} for x in _stats):
+                    _ms = "active"
+                else:
+                    _ms = "pending"
+                _progress.append(
+                    {
+                        "id": _m["id"],
+                        "title": _m.get("title", ""),
+                        "status": _ms,
+                        "completed_steps": sum(1 for x in _stats if x == "completed"),
+                        "total_steps": len(_stats),
+                    }
+                )
+            result["mission_progress"] = _progress
+            result["hierarchical"] = True
         if auto_repair and status == "failed":
             try:
                 result["repair"] = self.make_repair_plan(
