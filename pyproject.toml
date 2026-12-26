@@ -1,6 +1,6 @@
 [project]
 name = "victus"
-version = "0.1.0"
+version = "1.0.0"
 description = "VICTUS Core — personal AI intelligence and automation platform"
 requires-python = ">=3.11"
 dependencies = [
