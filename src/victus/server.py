@@ -179,6 +179,11 @@ class Handler(BaseHTTPRequestHandler):
                 return _json(self, 200, self.svc.brain_learning_report())
             if parsed.path == "/brain/self":
                 return _json(self, 200, self.svc.self_brain_status())
+            if parsed.path == "/knowledge":
+                return _json(self, 200, self.svc.knowledge_report())
+            if parsed.path == "/knowledge/search":
+                _qs = parse_qs(parsed.query)
+                return _json(self, 200, {"results": self.svc.knowledge_search((_qs.get("q") or [""])[0], level=(_qs.get("level") or [None])[0])})
             if parsed.path == "/brain/training-data":
                 return _json(self, 200, {"examples": self.svc.brain_training_data()})
             if parsed.path == "/agents/status":
@@ -348,6 +353,10 @@ class Handler(BaseHTTPRequestHandler):
                 return _json(self, 200, self.svc.build_self_brain(source="api"))
             if parsed.path == "/brain/evolve":
                 return _json(self, 200, self.svc.evolve_brain())
+            if parsed.path == "/brain/learn":
+                return _json(self, 200, self.svc.brain_learn_web(str(body.get("topic") or body.get("q") or "")))
+            if parsed.path == "/knowledge/ask":
+                return _json(self, 200, self.svc.knowledge_ask(str(body.get("question") or body.get("q") or ""), level=body.get("level"), try_web=bool(body.get("try_web"))))
             if parsed.path == "/run":
                 return _json(self, 200, self.svc.run_next(str(body["task_id"])))
             if parsed.path == "/run_auto":

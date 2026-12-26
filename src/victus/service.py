@@ -8,7 +8,7 @@ import re
 from dataclasses import dataclass
 from typing import Any, Mapping
 
-from . import agents, app_control, brain_dev, self_brain, commands, mcp, planner, reminders, skills, system_info, tasks, voice, weather, webtools, workspace
+from . import agents, app_control, brain_dev, knowledge, self_brain, commands, mcp, planner, reminders, skills, system_info, tasks, voice, weather, webtools, workspace
 from .approval import MemoryLeaseLedger, SQLiteLeaseLedger, make_lease
 from .config import find_config, load_config
 from .events import EventStore, open_db
@@ -315,6 +315,7 @@ class VictusService:
             "runtime_config_path": self._brain_config_path(),
             "brain_learn": self._brain_learn_summary(),
             "self_brain": self._self_brain_summary(),
+            "knowledge": self._knowledge_summary(),
             "runtime_config": {k:v for k,v in runtime.items() if k != "api_key"},
         }
 
@@ -945,6 +946,7 @@ class VictusService:
                     "- If the user asks to do something risky, explain simply and take the safe approved path.\n\n"
                     f"{picked_skills}\n\n"
 f"Brain learned (khud seekha hua): {self._brain_learned_context(msg)[:800]}\n"
+f"World brain knowledge: {self._knowledge_context(msg)[:600]}\n"
                     f"User name: {profile.get('user_name','Boss')}\n"
                     f"Project profile: {json.dumps(profile, ensure_ascii=False)[:1200]}\n"
                     f"Recent memory: {json.dumps(mem, ensure_ascii=False)[:1200]}\n"
@@ -989,6 +991,64 @@ f"Brain learned (khud seekha hua): {self._brain_learned_context(msg)[:800]}\n"
                     reply = "\n".join(lines)
                 self.remember("chat_assistant", f"assistant: {reply[:1000]}", source="chat", task_id=task_id)
                 return {"reply": reply, "mode": "security_scan", "scan": scan}
+            except Exception:
+                pass
+
+        # World Brain: duniya ki jaankari (KB) + internet se khud seekhna
+        if any(w in lower for w in ("tumhe kya pata hai", "tumhare paas kya knowledge", "knowledge report", "world brain", "kitni jaankari hai")):
+            try:
+                rep = self.knowledge_report()
+                bl = rep.get("by_level") or {}
+                reply = (
+                    f"Boss, mere world brain me abhi {rep.get('total')} topics ki jaankari hai "
+                    f"(beginner {bl.get('beginner', 0)} · intermediate {bl.get('intermediate', 0)} · advanced {bl.get('advanced', 0)}). "
+                    f"Internet se khud {rep.get('learned', 0)} topics seekhe hain.\n"
+                    f"Domains: {', '.join((rep.get('by_domain') or {}).keys())}\n"
+                    "Kuch bhi poochho jaise 'black hole kya hai' ya 'photosynthesis aasan me samjhao'. Nayi jaankari ke liye bolo: 'internet se seekho <topic>'."
+                )
+                self.remember("chat_assistant", f"assistant: {reply[:1000]}", source="chat", task_id=task_id)
+                return {"reply": reply, "mode": "knowledge_report", "knowledge": rep}
+            except Exception:
+                pass
+
+        _learn_topic = None
+        for _m in ("internet se seekho", "web se seekho", "seekho", "learn about", "jaankari lao", "information lao"):
+            if _m in lower:
+                _learn_topic = re.sub(_m, "", msg, flags=re.I).strip(" :,-")
+                break
+        if _learn_topic is not None:
+            try:
+                if len(_learn_topic) < 2:
+                    return {"reply": "Kya sikhaun boss? Topic bolo, jaise: 'internet se seekho black hole'.", "mode": "brain_web_learn_error"}
+                out = self.brain_learn_web(_learn_topic)
+                if out.get("ok"):
+                    e = out.get("entry") or {}
+                    if out.get("already"):
+                        reply = f"Ye mujhe pehle se pata hai boss — {e.get('title')}. Poochh kar dekho: '{_learn_topic} kya hai'?"
+                    else:
+                        _facts = e.get("facts") or []
+                        _sbv = (out.get("self_brain") or {}).get("version")
+                        reply = (
+                            f"Seekh liya boss! Internet se '{e.get('title')}' ki jaankari mere world brain me jud gayi.\n"
+                            + "\n".join(f"- {f}" for f in _facts[:3])
+                            + f"\nAb maine ispar khud ko retrain bhi kiya (self-brain v{_sbv}). Ab poochh sakte ho: '{_learn_topic} kya hai'?"
+                        )
+                    self.remember("chat_assistant", f"assistant: {reply[:1000]}", source="chat", task_id=task_id)
+                    return {"reply": reply, "mode": "brain_web_learn", "learned": out}
+                reply = f"Internet se nahi seekh paya boss: {out.get('error')} Network check karke dobara try karo."
+                self.remember("chat_assistant", f"assistant: {reply[:1000]}", source="chat", task_id=task_id)
+                return {"reply": reply, "mode": "brain_web_learn_error", "learn": out}
+            except Exception:
+                pass
+
+        _is_question = any(w in lower for w in ("kya hai", "kaun hai", "samjhao", "batao", "kyun", "kyon", "kab hai", "kaise hai", "what is", "who is", "how does", "why is", "explain"))
+        if (_is_question and weather.weather_intent_city(msg) is None
+                and "joke" not in lower and "hasao" not in lower and "hansao" not in lower):
+            try:
+                _out = self.knowledge_ask(msg)
+                if _out.get("ok"):
+                    self.remember("chat_assistant", f"assistant: {_out.get('reply', '')[:1000]}", source="chat", task_id=task_id)
+                    return {"reply": _out.get("reply", ""), "mode": _out.get("mode", "knowledge"), "entry": _out.get("entry")}
             except Exception:
                 pass
 
@@ -1836,6 +1896,105 @@ f"Brain learned (khud seekha hua): {self._brain_learned_context(msg)[:800]}\n"
                 "after": {"version": after["version"], "agent_accuracy_pct": after["agent_accuracy_pct"],
                           "capability_accuracy_pct": after["capability_accuracy_pct"], "samples": after["samples"]},
                 "reflect": {"proposals": reflected.get("proposals") or []}, "self_brain": after}
+
+    # --- World Brain: duniya ki jaankari + internet se khud seekhna ---
+    def _knowledge_path(self) -> str:
+        root = self.workspace_root or os.getcwd()
+        d = os.path.join(root, "data")
+        os.makedirs(d, exist_ok=True)
+        return os.path.join(d, "learned_knowledge.json")
+
+    def _knowledge_entries(self) -> list[dict[str, Any]]:
+        return knowledge.all_builtin() + knowledge.load_learned(self._knowledge_path())
+
+    def knowledge_report(self) -> dict[str, Any]:
+        learned = knowledge.load_learned(self._knowledge_path())
+        return knowledge.knowledge_report(self._knowledge_entries(), learned=len(learned))
+
+    def _knowledge_summary(self) -> dict[str, Any]:
+        try:
+            rep = self.knowledge_report()
+            bl = rep.get("by_level") or {}
+            return {"total": rep.get("total", 0), "beginner": bl.get("beginner", 0),
+                    "intermediate": bl.get("intermediate", 0), "advanced": bl.get("advanced", 0),
+                    "learned": rep.get("learned", 0)}
+        except Exception:
+            return {"total": 0, "beginner": 0, "intermediate": 0, "advanced": 0, "learned": 0}
+
+    @staticmethod
+    def _knowledge_small(entry: dict[str, Any]) -> dict[str, Any]:
+        return {k: entry.get(k) for k in ("id", "topic", "title", "domain", "level", "source", "source_url")}
+
+    def knowledge_search(self, query: str, level: str | None = None, limit: int = 3) -> list[dict[str, Any]]:
+        return [{"score": s, "entry": self._knowledge_small(e)}
+                for s, e in knowledge.search(self._knowledge_entries(), query, level=level, limit=limit)]
+
+    def _knowledge_context(self, msg: str) -> str:
+        try:
+            entry, score = knowledge.best_match(self._knowledge_entries(), msg, knowledge.level_from_text(msg))
+            if entry and score >= 2:
+                return f"{entry.get('title', '')} ({entry.get('level', '')}): {str(entry.get('answer', ''))[:350]}"
+        except Exception:
+            pass
+        return ""
+
+    def _knowledge_reply(self, entry: dict[str, Any]) -> str:
+        src_line = ""
+        if entry.get("source") == "internet" and entry.get("source_url"):
+            src_line = f"\n— World Brain (internet se seekha tha: {entry.get('source_url')})"
+        else:
+            src_line = f"\n— World Brain ({entry.get('domain', '')}, {entry.get('level', '')} level)"
+        return f"{entry.get('title', '')} ({entry.get('level', '')}):\n{entry.get('answer', '')}{src_line}"
+
+    def knowledge_ask(self, question: str, level: str | None = None, try_web: bool = False) -> dict[str, Any]:
+        lvl = level or knowledge.level_from_text(question)
+        entry, score = knowledge.best_match(self._knowledge_entries(), question, lvl)
+        if entry and score >= 2:
+            return {"ok": True, "mode": "knowledge", "reply": self._knowledge_reply(entry),
+                    "entry": self._knowledge_small(entry), "score": score}
+        if try_web:
+            out = self.brain_learn_web(question)
+            if out.get("ok") and out.get("entry"):
+                return {"ok": True, "mode": "knowledge_learned", "reply": self._knowledge_reply(out["entry"]),
+                        "entry": self._knowledge_small(out["entry"])}
+            return {"ok": False, "mode": "knowledge_error",
+                    "reply": f"Iska jawab mere world brain me nahi hai aur internet se bhi nahi mil paya ({out.get('error', 'network')}). Bolo: 'internet se seekho <topic>' to main khud seekh lunga."}
+        return {"ok": False, "mode": "knowledge_miss",
+                "reply": "Ye mere world brain me abhi nahi hai boss. 'internet se seekho <topic>' bolo to main internet se seekh kar bataunga."}
+
+    def brain_learn_web(self, topic: str, fetcher=None) -> dict[str, Any]:
+        """Internet se nayi jaankari gather karo, brain me jodo, khud ko retrain karo."""
+        topic = re.sub(r"\s+", " ", str(topic or "")).strip()
+        if len(topic) < 2:
+            return {"ok": False, "error": "Topic bahut chhota hai.", "topic": topic}
+        learned = knowledge.load_learned(self._knowledge_path())
+        existing = knowledge.find_learned(learned, topic)
+        if existing:
+            return {"ok": True, "already": True, "entry": existing, "topic": topic,
+                    "learning": self.knowledge_report(), "self_brain": self._self_brain_summary()}
+        builtin_entry, bscore = knowledge.best_match(knowledge.all_builtin(), topic)
+        if builtin_entry and bscore >= 3:
+            return {"ok": True, "already": True, "builtin": True, "entry": builtin_entry, "topic": topic,
+                    "learning": self.knowledge_report(), "self_brain": self._self_brain_summary()}
+        try:
+            entry = knowledge.learn_from_web(topic, fetcher=fetcher)
+        except Exception as e:
+            return {"ok": False, "error": str(e), "topic": topic}
+        learned, _added = knowledge.add_learned(learned, entry)
+        knowledge.save_learned(self._knowledge_path(), learned)
+        try:
+            store = self._brain_store_load()
+            brain_dev.record_hint(store, f"Internet se seekha: {entry.get('title', topic)} — {((entry.get('facts') or [''])[0])[:120]}", source="web_learn")
+            self._brain_store_save(store)
+        except Exception:
+            pass
+        try:
+            sb = self.build_self_brain(source="learn")
+            sb_small = {"version": sb.get("version"), "agent_accuracy_pct": sb.get("agent_accuracy_pct")}
+        except Exception:
+            sb_small = {}
+        return {"ok": True, "already": False, "entry": entry, "topic": topic,
+                "learning": self.knowledge_report(), "self_brain": sb_small}
 
     def propose_self_upgrade(self) -> dict[str, Any]:
         # Safe: creates a proposal only. No silent self-modification.

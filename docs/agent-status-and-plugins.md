@@ -164,3 +164,28 @@ Ab Victus ke paas **apna khud ka trainable brain** hai (Ollama se alag):
 - **Imaandari**: ye chhota offline brain hai (tez pehchan ke liye), Ollama
   bada LLM sochne ke liye. Source code kabhi auto-change nahi hota — sirf
   brain ke weights (JSON) bante hain, purana version history me safe.
+
+## Advanced round 5 — World Brain: duniya ki jaankari + internet se khud seekhna (knowledge.py)
+
+Victus ka brain ab ek **world knowledge brain** hai, Jarvis ki tarah:
+
+- **Built-in duniya ki jaankari (48 topics)** — space, science, nature,
+  human body, geography, India, history, technology, AI/computers, maths,
+  roz-marra — har topic **beginner / intermediate / advanced** teeno levels
+  par (black hole, photosynthesis, DNA, climate, internet, Constitution,
+  quantum, relativity, neural networks, calculus...). Hinglish me jawab.
+- **Poochho aur jawab pao** — chat: `black hole kya hai`,
+  `photosynthesis aasan me samjhao`, `black hole deep me samjhao`
+  (level shabdon se pehchanti hai: aasan→beginner, deep→advanced).
+  API: `POST /knowledge/ask`, `GET /knowledge/search?q=...&level=...`,
+  `GET /knowledge`.
+- **Internet se khud seekhna** — chat: `internet se seekho <topic>`,
+  API: `POST /brain/learn {topic}`. Victus Wikipedia/web se jaankari
+  gather karta hai, source URL ke saath brain me jodta hai, hint save
+  karta hai aur self-brain ko retrain karta hai. Dobara poochhne par
+  bina internet ke jawab dega. Pehle se pata ho to dup nahi banega.
+- **Offline imaandari** — network na ho to graceful error (jhootha data
+  kabhi nahi). Sandbox me internet blocked hai isliye live learn graceful
+  error dega; tests fake-fetcher se poora flow verify karte hain.
+  Laptop par internet se asal seekhna chalega.
+- Dashboard Brain panel me World Brain line (topics level-wise + seekhe hue).
