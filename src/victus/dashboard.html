@@ -6,168 +6,225 @@
 <title>Victus</title>
 <style>
   :root{
-    --bg:#070b14; --panel:rgba(255,255,255,.045); --line:rgba(140,210,255,.14);
-    --text:#e8f3ff; --muted:#8fa8c8; --accent:#5eead4; --accent2:#38bdf8;
-    --warn:#fbbf24; --bad:#fb7185; --good:#34d399;
+    --bg:#05070f; --panel:rgba(15,26,48,.55); --line:rgba(125,211,252,.16);
+    --text:#eaf6ff; --muted:#8fb3d9; --accent:#5eead4; --accent2:#38bdf8;
+    --warn:#fbbf24; --bad:#fb7185;
   }
   *{box-sizing:border-box}
   html,body{height:100%}
   body{
-    margin:0; background:radial-gradient(1200px 800px at 20% 0%, #0d1b33 0%, var(--bg) 55%);
-    color:var(--text); font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
-    display:flex; flex-direction:column;
+    margin:0; color:var(--text); display:flex; flex-direction:column;
+    font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+    background:
+      radial-gradient(900px 600px at 18% 8%, rgba(45,90,160,.35), transparent 60%),
+      radial-gradient(800px 600px at 85% 90%, rgba(20,120,110,.22), transparent 60%),
+      var(--bg);
+  }
+  body::before{
+    content:""; position:fixed; inset:0; pointer-events:none; opacity:.5;
+    background-image:
+      linear-gradient(rgba(125,211,252,.045) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(125,211,252,.045) 1px, transparent 1px);
+    background-size:44px 44px;
+    mask-image:radial-gradient(ellipse at 50% 40%, black 30%, transparent 85%);
+    -webkit-mask-image:radial-gradient(ellipse at 50% 40%, black 30%, transparent 85%);
   }
   header{
-    display:flex; align-items:center; justify-content:space-between;
-    padding:12px 18px; border-bottom:1px solid var(--line);
+    position:relative; display:flex; align-items:center; justify-content:space-between;
+    padding:13px 19px; border-bottom:1px solid var(--line);
+    background:linear-gradient(180deg, rgba(10,18,36,.75), rgba(10,18,36,.25));
   }
-  .brand{font-weight:700; letter-spacing:.22em; font-size:15px}
-  .brand span{color:var(--accent)}
+  .brand{font-weight:800; letter-spacing:.34em; font-size:15px}
+  .brand span{color:var(--accent); text-shadow:0 0 14px rgba(94,234,212,.9)}
+  .brand small{display:block; letter-spacing:.28em; font-size:9px; color:var(--muted); font-weight:600; margin-top:2px}
   .header-btns{display:flex; gap:8px}
   .icon-btn{
-    width:38px; height:38px; border-radius:12px; border:1px solid var(--line);
-    background:var(--panel); color:var(--text); cursor:pointer; font-size:17px;
-    display:flex; align-items:center; justify-content:center;
+    width:39px; height:39px; border-radius:12px; border:1px solid var(--line);
+    background:rgba(125,211,252,.06); color:var(--text); cursor:pointer; font-size:17px;
+    display:flex; align-items:center; justify-content:center; backdrop-filter:blur(6px);
   }
-  .icon-btn:hover{border-color:rgba(140,220,255,.45)}
-  .icon-btn.on{color:var(--accent); border-color:rgba(94,234,212,.55)}
+  .icon-btn:hover{border-color:rgba(125,220,255,.5); box-shadow:0 0 14px rgba(56,189,248,.25)}
+  .icon-btn.on{color:var(--accent); border-color:rgba(94,234,212,.6); box-shadow:0 0 14px rgba(94,234,212,.3)}
   main{
-    flex:1; min-height:0; display:grid; grid-template-columns:minmax(280px,360px) 1fr;
-    gap:16px; padding:16px;
+    position:relative; flex:1; min-height:0; display:grid;
+    grid-template-columns:minmax(300px,420px) 1fr; gap:18px; padding:18px;
   }
   @media (max-width:860px){ main{grid-template-columns:1fr; grid-template-rows:auto 1fr} }
 
-  /* ---- orb panel ---- */
+  /* ---- holographic orb ---- */
   .orb-panel{
-    border:1px solid var(--line); border-radius:22px; background:var(--panel);
     display:flex; flex-direction:column; align-items:center; justify-content:center;
-    padding:26px 18px; gap:14px; min-height:240px;
+    padding:22px 16px; gap:16px; min-height:250px;
   }
-  .orb-wrap{position:relative; width:210px; height:210px}
+  .orb-wrap{position:relative; width:min(350px,72vw); aspect-ratio:1}
+  .orb-glow{
+    position:absolute; left:12%; right:12%; bottom:-4%; height:11%; border-radius:50%;
+    background:radial-gradient(ellipse, rgba(56,189,248,.4), transparent 70%);
+    filter:blur(6px);
+  }
   .orb-core{
-    position:absolute; inset:22px; border-radius:50%;
-    background:radial-gradient(circle at 35% 30%, rgba(190,255,240,.95), rgba(94,234,212,.55) 32%, rgba(56,189,248,.35) 58%, rgba(20,60,110,.65) 100%);
-    box-shadow:0 0 60px rgba(94,234,212,.35), inset 0 0 40px rgba(160,240,255,.35);
-    animation:breathe 4.5s ease-in-out infinite;
+    position:absolute; inset:17%; border-radius:50%; overflow:hidden;
+    background:
+      radial-gradient(circle at 34% 28%, rgba(220,255,250,.98), rgba(94,234,212,.6) 30%, rgba(56,189,248,.38) 58%, rgba(8,30,64,.85) 100%);
+    box-shadow:0 0 90px rgba(94,234,212,.35), 0 0 34px rgba(56,189,248,.35), inset 0 0 46px rgba(170,240,255,.4), inset -14px -18px 40px rgba(10,40,90,.5);
+    animation:breathe 4.2s ease-in-out infinite;
   }
-  .orb-ring{
-    position:absolute; inset:0; border-radius:50%;
-    border:1px solid rgba(125,220,255,.35);
-    animation:spin 26s linear infinite;
+  .orb-core::before{
+    content:""; position:absolute; inset:-30%;
+    background:conic-gradient(from 0deg, transparent 0deg, rgba(160,240,255,.28) 70deg, transparent 150deg, rgba(94,234,212,.22) 240deg, transparent 320deg);
+    animation:spin 11s linear infinite; filter:blur(2px);
   }
-  .orb-ring::after{
-    content:""; position:absolute; top:-3px; left:50%; width:7px; height:7px; border-radius:50%;
-    background:var(--accent2); box-shadow:0 0 12px var(--accent2);
+  .orb-core::after{
+    content:""; position:absolute; inset:14%; border-radius:50%;
+    background:radial-gradient(circle at 40% 35%, rgba(255,255,255,.5), transparent 55%);
   }
-  .orb-ring2{inset:12px; border-style:dashed; border-color:rgba(94,234,212,.28); animation-duration:40s; animation-direction:reverse}
+  .ring{position:absolute; border-radius:50%; pointer-events:none}
+  .ring-a{inset:0; border:1px solid rgba(125,220,255,.4); animation:spin 26s linear infinite}
+  .ring-a::after{content:""; position:absolute; top:-4px; left:50%; width:8px; height:8px; border-radius:50%; background:var(--accent2); box-shadow:0 0 14px var(--accent2)}
+  .ring-b{inset:8%; border:1px dashed rgba(94,234,212,.35); animation:spinRev 40s linear infinite}
+  .ring-b::after{content:""; position:absolute; bottom:6%; right:10%; width:6px; height:6px; border-radius:50%; background:var(--accent); box-shadow:0 0 12px var(--accent)}
+  .ring-c{inset:15%; border:2px solid transparent; border-top-color:rgba(165,243,252,.85); border-right-color:rgba(56,189,248,.4); animation:spin 7s linear infinite}
+  .p{position:absolute; width:5px; height:5px; border-radius:50%; background:#a5f3fc; opacity:.75; box-shadow:0 0 8px rgba(56,189,248,.9); animation:floaty 3.2s ease-in-out infinite}
   @keyframes spin{to{transform:rotate(360deg)}}
-  @keyframes breathe{0%,100%{transform:scale(1)}50%{transform:scale(1.045)}}
-  .orb-panel.working .orb-core{animation-duration:1.4s; box-shadow:0 0 80px rgba(251,191,36,.4), inset 0 0 40px rgba(255,230,160,.4)}
-  .orb-panel.approval .orb-core{box-shadow:0 0 80px rgba(251,191,36,.55), inset 0 0 40px rgba(255,220,140,.5)}
-  .orb-panel.error .orb-core{box-shadow:0 0 70px rgba(251,113,133,.5), inset 0 0 40px rgba(255,170,180,.4)}
-  .orb-status{font-size:17px; font-weight:600; text-align:center}
-  .orb-sub{font-size:12.5px; color:var(--muted); text-align:center}
-  .orb-hint{font-size:12px; color:var(--muted); text-align:center; max-width:260px; line-height:1.5}
+  @keyframes spinRev{to{transform:rotate(-360deg)}}
+  @keyframes breathe{0%,100%{transform:scale(1)}50%{transform:scale(1.04)}}
+  @keyframes floaty{0%,100%{transform:translateY(0); opacity:.75}50%{transform:translateY(-9px); opacity:.3}}
+  .orb-panel.working .orb-core{animation-duration:1.3s; box-shadow:0 0 110px rgba(251,191,36,.4), 0 0 40px rgba(56,189,248,.4), inset 0 0 46px rgba(255,230,160,.45)}
+  .orb-panel.working .ring-c{animation-duration:1.6s}
+  .orb-panel.approval .orb-core{box-shadow:0 0 120px rgba(251,191,36,.55), 0 0 40px rgba(251,191,36,.35), inset 0 0 46px rgba(255,220,140,.5)}
+  .orb-panel.error .orb-core{box-shadow:0 0 100px rgba(251,113,133,.5), 0 0 36px rgba(251,113,133,.35), inset 0 0 46px rgba(255,170,180,.45)}
+  .orb-status{
+    font-size:19px; font-weight:700; letter-spacing:.04em; text-align:center;
+    text-shadow:0 0 18px rgba(94,234,212,.35);
+  }
+  .orb-sub{font-size:12.5px; color:var(--muted); text-align:center; letter-spacing:.06em}
+  .orb-hint{font-size:12.5px; color:var(--muted); text-align:center; max-width:300px; line-height:1.6}
 
-  /* ---- chat panel ---- */
+  /* ---- chat ---- */
   .chat-panel{
-    border:1px solid var(--line); border-radius:22px; background:rgba(4,8,18,.55);
-    display:flex; flex-direction:column; min-height:0;
+    border:1px solid var(--line); border-radius:24px; background:var(--panel);
+    backdrop-filter:blur(10px); display:flex; flex-direction:column; min-height:0;
+    box-shadow:0 18px 50px rgba(0,0,0,.45), inset 0 1px 0 rgba(180,230,255,.08);
   }
   .chat-head{
     display:flex; align-items:center; justify-content:space-between;
-    padding:13px 16px; border-bottom:1px solid var(--line);
+    padding:14px 18px; border-bottom:1px solid var(--line);
   }
-  .chat-head .title{font-weight:600}
+  .chat-head .title{font-weight:700; letter-spacing:.1em; font-size:13px; text-transform:uppercase}
   .ghost-btn{
     border:1px solid var(--line); background:transparent; color:var(--muted);
-    border-radius:10px; padding:6px 12px; cursor:pointer; font-size:12.5px;
+    border-radius:10px; padding:6px 13px; cursor:pointer; font-size:12.5px;
   }
-  .ghost-btn:hover{color:var(--text)}
-  #messages{flex:1; overflow-y:auto; padding:16px; display:flex; flex-direction:column; gap:10px; min-height:0}
+  .ghost-btn:hover{color:var(--text); border-color:rgba(125,220,255,.5)}
+  #messages{flex:1; overflow-y:auto; padding:18px; display:flex; flex-direction:column; gap:11px; min-height:0}
   .msg{
-    max-width:82%; padding:11px 14px; border-radius:16px; line-height:1.55;
+    max-width:84%; padding:12px 15px; border-radius:17px; line-height:1.58;
     font-size:14.5px; white-space:pre-wrap; word-break:break-word;
+    animation:rise .25s ease;
   }
-  .msg.user{align-self:flex-end; background:rgba(56,189,248,.16); border:1px solid rgba(56,189,248,.25); border-bottom-right-radius:5px}
-  .msg.assistant{align-self:flex-start; background:rgba(255,255,255,.055); border:1px solid rgba(255,255,255,.08); border-bottom-left-radius:5px}
-  .msg .msg-actions{margin-top:8px; display:flex; gap:8px}
+  @keyframes rise{from{opacity:0; transform:translateY(5px)}to{opacity:1; transform:none}}
+  .msg.user{
+    align-self:flex-end; border-bottom-right-radius:6px; color:#eafcff;
+    background:linear-gradient(135deg, rgba(56,189,248,.32), rgba(94,234,212,.2));
+    border:1px solid rgba(125,220,255,.35); box-shadow:0 6px 22px rgba(14,90,140,.35);
+  }
+  .msg.assistant{
+    align-self:flex-start; border-bottom-left-radius:6px;
+    background:rgba(255,255,255,.05); border:1px solid rgba(255,255,255,.09);
+    border-left:3px solid rgba(94,234,212,.7);
+  }
+  .msg .msg-actions{margin-top:9px; display:flex; gap:8px}
   .mini-btn{
-    border:1px solid rgba(94,234,212,.4); background:rgba(94,234,212,.1); color:var(--accent);
-    border-radius:9px; padding:5px 12px; cursor:pointer; font-size:12.5px;
+    border:1px solid rgba(94,234,212,.45); background:rgba(94,234,212,.12); color:var(--accent);
+    border-radius:9px; padding:6px 13px; cursor:pointer; font-size:12.5px; font-weight:600;
   }
+  .mini-btn:hover{background:rgba(94,234,212,.22)}
+  #typingBubble{display:none}
+  #typingBubble .dots span{
+    display:inline-block; width:7px; height:7px; margin-right:4px; border-radius:50%;
+    background:var(--accent2); animation:blink 1.1s infinite;
+  }
+  #typingBubble .dots span:nth-child(2){animation-delay:.18s}
+  #typingBubble .dots span:nth-child(3){animation-delay:.36s}
+  @keyframes blink{0%,80%,100%{opacity:.25; transform:scale(.8)}40%{opacity:1; transform:scale(1.15)}}
   #approvalCard{
-    display:none; margin:0 16px 10px; padding:13px 15px; border-radius:14px;
-    border:1px solid rgba(251,191,36,.55); background:rgba(251,191,36,.09);
+    display:none; margin:0 18px 11px; padding:14px 16px; border-radius:15px;
+    border:1px solid rgba(251,191,36,.6); background:rgba(251,191,36,.1);
+    box-shadow:0 0 24px rgba(251,191,36,.18);
     align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap;
   }
   #approvalCard .txt{font-size:14px}
   #approvalCard .btns{display:flex; gap:8px}
   .btn-allow{
-    border:none; border-radius:11px; padding:9px 18px; cursor:pointer; font-weight:700;
-    background:var(--warn); color:#231900;
+    border:none; border-radius:11px; padding:10px 20px; cursor:pointer; font-weight:800;
+    background:linear-gradient(135deg,#fde68a,#f59e0b); color:#231900;
+    box-shadow:0 6px 20px rgba(245,158,11,.35);
   }
   .btn-deny{
     border:1px solid var(--line); background:transparent; color:var(--text);
-    border-radius:11px; padding:9px 16px; cursor:pointer;
+    border-radius:11px; padding:10px 17px; cursor:pointer;
   }
-  .input-row{display:flex; gap:9px; padding:13px 16px 16px; border-top:1px solid var(--line)}
+  .input-row{display:flex; gap:9px; padding:14px 18px 17px; border-top:1px solid var(--line)}
   #instruction{
-    flex:1; background:rgba(255,255,255,.05); border:1px solid var(--line); color:var(--text);
-    border-radius:14px; padding:12px 15px; font-size:14.5px; outline:none; min-width:0;
+    flex:1; background:rgba(255,255,255,.055); border:1px solid var(--line); color:var(--text);
+    border-radius:15px; padding:13px 16px; font-size:14.5px; outline:none; min-width:0;
   }
-  #instruction:focus{border-color:rgba(94,234,212,.5)}
+  #instruction:focus{border-color:rgba(94,234,212,.55); box-shadow:0 0 0 3px rgba(94,234,212,.14)}
   .round-btn{
-    width:46px; height:46px; flex:0 0 auto; border-radius:14px; cursor:pointer;
-    border:1px solid var(--line); background:var(--panel); color:var(--text);
+    width:47px; height:47px; flex:0 0 auto; border-radius:15px; cursor:pointer;
+    border:1px solid var(--line); background:rgba(125,211,252,.07); color:var(--text);
     display:flex; align-items:center; justify-content:center;
   }
-  .round-btn.send{background:rgba(94,234,212,.16); border-color:rgba(94,234,212,.45); color:var(--accent)}
-  .round-btn.listening{background:rgba(251,113,133,.18); border-color:rgba(251,113,133,.6); color:#fecdd3}
+  .round-btn:hover{border-color:rgba(125,220,255,.5)}
+  .round-btn.send{background:linear-gradient(135deg, rgba(56,189,248,.3), rgba(94,234,212,.22)); border-color:rgba(94,234,212,.5); color:var(--accent)}
+  .round-btn.send:disabled{opacity:.45; cursor:wait}
+  .round-btn.listening{background:rgba(251,113,133,.2); border-color:rgba(251,113,133,.65); color:#fecdd3; box-shadow:0 0 18px rgba(251,113,133,.35)}
 
   /* ---- drawer ---- */
-  .overlay{position:fixed; inset:0; background:rgba(0,0,0,.5); display:none; z-index:40}
+  .overlay{position:fixed; inset:0; background:rgba(0,0,0,.55); display:none; z-index:40}
   .overlay.open{display:block}
   .drawer{
-    position:fixed; top:0; right:0; height:100%; width:330px; max-width:88vw; z-index:41;
-    background:#0a1222; border-left:1px solid var(--line); transform:translateX(105%);
-    transition:transform .25s ease; overflow-y:auto; padding:18px;
+    position:fixed; top:0; right:0; height:100%; width:335px; max-width:90vw; z-index:41;
+    background:linear-gradient(180deg,#0b1529,#070d1c); border-left:1px solid var(--line);
+    transform:translateX(105%); transition:transform .25s ease; overflow-y:auto; padding:19px;
   }
   .drawer.open{transform:none}
-  .drawer-head{display:flex; align-items:center; justify-content:space-between; margin-bottom:16px}
-  .drawer-head h2{margin:0; font-size:16px}
-  .drawer h3{margin:22px 0 9px; font-size:13px; letter-spacing:.08em; color:var(--muted); text-transform:uppercase}
-  .drawer .note{font-size:12.5px; color:var(--muted); line-height:1.5; margin:0 0 10px}
+  .drawer-head{display:flex; align-items:center; justify-content:space-between; margin-bottom:8px}
+  .drawer-head h2{margin:0; font-size:16px; letter-spacing:.06em}
+  .drawer h3{margin:24px 0 9px; font-size:12px; letter-spacing:.14em; color:var(--muted); text-transform:uppercase}
+  .drawer .note{font-size:12.5px; color:var(--muted); line-height:1.55; margin:0 0 11px}
   .drawer input[type=text], .drawer input[type=number]{
-    width:100%; margin-bottom:8px; background:rgba(255,255,255,.05); color:var(--text);
-    border:1px solid var(--line); padding:10px 12px; border-radius:10px; font-size:13px; outline:none;
+    width:100%; margin-bottom:8px; background:rgba(255,255,255,.055); color:var(--text);
+    border:1px solid var(--line); padding:11px 13px; border-radius:11px; font-size:13px; outline:none;
   }
-  .drawer label.check{display:flex; gap:8px; align-items:center; font-size:13px; color:var(--muted); margin-bottom:10px}
+  .drawer label.check{display:flex; gap:8px; align-items:center; font-size:13px; color:var(--muted); margin-bottom:11px}
   .drawer .btns{display:flex; gap:8px; flex-wrap:wrap}
   .drawer .action{
     border:1px solid var(--line); background:rgba(255,255,255,.06); color:var(--text);
-    border-radius:10px; padding:8px 14px; cursor:pointer; font-size:13px;
+    border-radius:10px; padding:9px 15px; cursor:pointer; font-size:13px;
   }
-  .drawer .action.primary{background:rgba(94,234,212,.16); border-color:rgba(94,234,212,.45); color:var(--accent)}
+  .drawer .action.primary{background:rgba(94,234,212,.16); border-color:rgba(94,234,212,.5); color:var(--accent); font-weight:700}
   .drawer .action.danger{border-color:rgba(251,113,133,.5); color:#fda4af}
   #brainTestResult{font-size:12.5px; margin-top:9px; color:var(--muted); word-break:break-word}
-  #vocabResult{font-size:12.5px; margin-top:8px; color:var(--good)}
+  #vocabResult{font-size:12.5px; margin-top:8px; color:var(--accent)}
 </style>
 </head>
 <body>
 <header>
-  <div class="brand">VICTUS<span>.</span></div>
+  <div class="brand">VICTUS<span>.</span><small>PERSONAL CORE</small></div>
   <div class="header-btns">
-    <button class="icon-btn" id="speakBtn" onclick="toggleSpeak()" title="Victus bole (voice out)" aria-label="Toggle voice output">&#128266;</button>
-    <button class="icon-btn" onclick="toggleSettings(true)" title="Settings" aria-label="Settings">&#9881;</button>
+    <button type="button" class="icon-btn" id="speakBtn" onclick="toggleSpeak()" title="Victus bole (voice out)" aria-label="Toggle voice output">&#128266;</button>
+    <button type="button" class="icon-btn" onclick="toggleSettings(true)" title="Settings" aria-label="Settings">&#9881;</button>
   </div>
 </header>
 
 <main>
   <section class="orb-panel" id="orbPanel">
-    <div class="orb-wrap">
-      <div class="orb-ring"></div>
-      <div class="orb-ring orb-ring2"></div>
+    <div class="orb-wrap" id="orbWrap">
+      <div class="orb-glow"></div>
+      <div class="ring ring-a"></div>
+      <div class="ring ring-b"></div>
+      <div class="ring ring-c"></div>
       <div class="orb-core"></div>
     </div>
     <div class="orb-status" id="orbStatus">Ready</div>
@@ -178,22 +235,24 @@
   <section class="chat-panel">
     <div class="chat-head">
       <span class="title">Chat</span>
-      <button class="ghost-btn" onclick="newChat()">New chat</button>
+      <button type="button" class="ghost-btn" onclick="newChat()">New chat</button>
     </div>
-    <div id="messages"></div>
+    <div id="messages">
+      <div class="msg assistant" id="typingBubble"><span class="dots"><span></span><span></span><span></span></span></div>
+    </div>
     <div id="approvalCard">
       <span class="txt">Victus ek step ke liye permission maang raha hai.</span>
       <span class="btns">
-        <button class="btn-allow" onclick="allowStep()">Allow</button>
-        <button class="btn-deny" onclick="denyStep()">Not now</button>
+        <button type="button" class="btn-allow" onclick="allowStep()">Allow</button>
+        <button type="button" class="btn-deny" onclick="denyStep()">Not now</button>
       </span>
     </div>
     <div class="input-row">
-      <button class="round-btn" id="micBtn" onclick="toggleMic()" title="Mic — bolo, Victus clean karke likhega" aria-label="Voice input">
+      <button type="button" class="round-btn" id="micBtn" onclick="toggleMic()" title="Mic — bolo, Victus clean karke likhega" aria-label="Voice input">
         <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"></path><path d="M19 10v2a7 7 0 0 1-14 0v-2"></path><line x1="12" y1="19" x2="12" y2="23"></line><line x1="8" y1="23" x2="16" y2="23"></line></svg>
       </button>
-      <input id="instruction" type="text" placeholder="Victus se baat karo... (plan: plan &lt;kaam&gt;)" autocomplete="off" />
-      <button class="round-btn send" onclick="sendCurrent()" title="Send" aria-label="Send">
+      <input id="instruction" type="text" placeholder="Victus se baat karo... (seedha kaam: plan &lt;kaam&gt;)" autocomplete="off" />
+      <button type="button" class="round-btn send" id="sendBtn" onclick="sendCurrent()" title="Send" aria-label="Send">
         <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="22" y1="2" x2="11" y2="13"></line><polygon points="22 2 15 22 11 13 2 9 22 2"></polygon></svg>
       </button>
     </div>
@@ -204,33 +263,33 @@
 <aside class="drawer" id="drawer">
   <div class="drawer-head">
     <h2>Settings</h2>
-    <button class="icon-btn" onclick="toggleSettings(false)" aria-label="Close">&times;</button>
+    <button type="button" class="icon-btn" onclick="toggleSettings(false)" aria-label="Close">&times;</button>
   </div>
 
   <h3>Brain (Ollama / local)</h3>
-  <p class="note">Pehle laptop pe <code>ollama serve</code> chalao aur model pull karo (e.g. <code>ollama pull qwen2.5:7b</code>), phir yahan Save + Test.</p>
+  <p class="note">Brain OFF matlab Victus local rules se chalega (samajh kam, kaam zyada). Smart baat-cheet ke liye pehle laptop pe <code>ollama serve</code> + model pull karo, phir yahan ON karke Save + Test.</p>
   <label class="check"><input type="checkbox" id="brainEnabled" onchange="this.dataset.touched='1'" /> Brain ON karo</label>
   <input type="text" id="brainBaseUrl" placeholder="Base URL (http://127.0.0.1:11434/v1)" oninput="this.dataset.touched='1'" />
   <input type="text" id="brainModel" placeholder="Model (qwen2.5:7b)" oninput="this.dataset.touched='1'" />
   <input type="text" id="brainProvider" placeholder="Provider (ollama)" oninput="this.dataset.touched='1'" />
   <input type="number" id="brainTimeout" placeholder="Timeout seconds (60)" min="5" max="300" oninput="this.dataset.touched='1'" />
   <div class="btns">
-    <button class="action" onclick="presetOllama()">Ollama preset</button>
-    <button class="action primary" onclick="saveBrain()">Save</button>
-    <button class="action" onclick="testBrain()">Test</button>
+    <button type="button" class="action" onclick="presetOllama()">Ollama preset</button>
+    <button type="button" class="action primary" onclick="saveBrain()">Save</button>
+    <button type="button" class="action" onclick="testBrain()">Test</button>
   </div>
   <div id="brainTestResult">Brain abhi test nahi hua.</div>
 
   <h3>Voice wale shabd</h3>
   <p class="note">Naam/words jo Victus hamesha sahi spell kare. Comma se alag likho.</p>
   <input type="text" id="vocabInput" placeholder="e.g. Victus, meeting, Friday" />
-  <div class="btns"><button class="action primary" onclick="saveVocab()">Save shabd</button></div>
+  <div class="btns"><button type="button" class="action primary" onclick="saveVocab()">Save shabd</button></div>
   <div id="vocabResult"></div>
 
   <h3>Safety</h3>
   <div class="btns">
-    <button class="action danger" onclick="killAll()">Sab roko</button>
-    <button class="action" onclick="resumeAll()">Resume</button>
+    <button type="button" class="action danger" onclick="killAll()">Sab roko</button>
+    <button type="button" class="action" onclick="resumeAll()">Resume</button>
   </div>
 </aside>
 
@@ -238,18 +297,35 @@
 "use strict";
 const $ = (id) => document.getElementById(id);
 let voiceOut = false;
+let sending = false;
 let pending = null; // {taskId, stepId, instruction}
 let recognition = null;
 let listening = false;
 
-async function api(path, body) {
-  const opts = body ? {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(body)} : {};
-  const r = await fetch(path, opts);
-  return r.json();
+/* fetch with timeout so nothing hangs silently */
+async function api(path, body, timeoutMs) {
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), timeoutMs || 30000);
+  try {
+    const opts = {signal: ctrl.signal};
+    if (body !== undefined) {
+      opts.method = 'POST';
+      opts.headers = {'Content-Type': 'application/json'};
+      opts.body = JSON.stringify(body);
+    }
+    const r = await fetch(path, opts);
+    let data = null;
+    try { data = await r.json(); } catch (e) { data = null; }
+    if (!r.ok) throw new Error('Server error ' + r.status);
+    return data;
+  } catch (e) {
+    if (e && e.name === 'AbortError') throw new Error('bahut time lag gaya, server jawab nahi de raha');
+    throw e;
+  } finally { clearTimeout(timer); }
 }
 function setOrb(state, label, sub) {
   const panel = $('orbPanel');
-  panel.classList.remove('working','approval','error');
+  panel.classList.remove('working', 'approval', 'error');
   if (state && state !== 'ready') panel.classList.add(state);
   if (label) $('orbStatus').textContent = label;
   if (sub) $('orbSub').textContent = sub;
@@ -259,21 +335,28 @@ function appendMsg(role, text, actions) {
   const div = document.createElement('div');
   div.className = 'msg ' + role;
   div.textContent = text;
-  if (actions && actions.length) {
-    const row = document.createElement('div');
-    row.className = 'msg-actions';
-    actions.forEach(a => {
-      const b = document.createElement('button');
-      b.className = 'mini-btn';
-      b.textContent = a.label;
-      b.onclick = () => a.fn();
-      row.appendChild(b);
-    });
-    div.appendChild(row);
-  }
-  $('messages').appendChild(div);
+  if (actions && actions.length) addActions(div, actions);
+  const tb = $('typingBubble');
+  $('messages').insertBefore(div, tb);
   scrollDown();
   return div;
+}
+function addActions(container, actions) {
+  const row = document.createElement('div');
+  row.className = 'msg-actions';
+  actions.forEach(a => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'mini-btn';
+    b.textContent = a.label;
+    b.onclick = () => a.fn();
+    row.appendChild(b);
+  });
+  container.appendChild(row);
+}
+function showTyping(on) {
+  $('typingBubble').style.display = on ? 'block' : 'none';
+  if (on) scrollDown();
 }
 function speak(text) {
   if (!voiceOut || !window.speechSynthesis) return;
@@ -321,7 +404,13 @@ function extractError(run) {
   for (let i = results.length - 1; i >= 0; i--) {
     const p = results[i].payload || {};
     const e = p.stderr || p.error || results[i].detail || '';
-    if (e) return String(e).trim().slice(0, 300);
+    if (e) {
+      let msg = String(e).trim().slice(0, 300);
+      if (/unsupported|only on windows|not supported/i.test(msg)) {
+        msg += '\n(Ye desktop wala kaam tumhare Windows laptop pe chalega — yahan preview server abhi Linux hai.)';
+      }
+      return msg;
+    }
   }
   return 'koi detail nahi mili';
 }
@@ -331,9 +420,10 @@ function hideApproval() { $('approvalCard').style.display = 'none'; }
 async function runLoop(taskId, instruction, workMsg) {
   for (let iter = 0; iter < 4; iter++) {
     let run;
-    try { run = await api('/run_auto', {task_id: taskId, limit: 5}); }
+    try { run = await api('/run_auto', {task_id: taskId, limit: 5}, 60000); }
     catch (e) {
       workMsg.textContent = 'Connection me gadbad: ' + e.message;
+      addActions(workMsg, [{label: 'Dobara try karo', fn: () => planAndRun(instruction)}]);
       setOrb('error', 'Atak gaya'); return;
     }
     const results = run.results || [];
@@ -349,8 +439,8 @@ async function runLoop(taskId, instruction, workMsg) {
       let stepId = need ? need.step_id : null;
       if (!stepId) {
         try {
-          const ap = await api('/approvals/' + taskId);
-          if (ap.pending && ap.pending.length) stepId = ap.pending[0].payload.step_id;
+          const ap = await api('/approvals/' + taskId, undefined, 15000);
+          if (ap && ap.pending && ap.pending.length) stepId = ap.pending[0].payload.step_id;
         } catch (e) {}
       }
       pending = {taskId: taskId, stepId: stepId, instruction: instruction};
@@ -359,19 +449,14 @@ async function runLoop(taskId, instruction, workMsg) {
       setOrb('approval', 'Permission chahiye');
       return;
     }
-    if (run.status === 'failed' || results.some(r => !r.ok)) {
+    const failedStep = results.find(r => r.ok === false);
+    if (run.status === 'failed' || failedStep) {
       workMsg.textContent = 'Is step pe atak gaya: ' + extractError(run);
-      const row = document.createElement('div');
-      row.className = 'msg-actions';
-      const b = document.createElement('button');
-      b.className = 'mini-btn'; b.textContent = 'Dobara try karo';
-      b.onclick = () => planAndRun(instruction);
-      row.appendChild(b);
-      workMsg.appendChild(row);
+      addActions(workMsg, [{label: 'Dobara try karo', fn: () => planAndRun(instruction)}]);
       setOrb('error', 'Atak gaya');
       return;
     }
-    workMsg.textContent = 'Kaam ruk gaya (status: ' + run.status + ').';
+    workMsg.textContent = 'Kaam ruk gaya (status: ' + run.status + '). Dobara bolo to phir se shuru karunga.';
     setOrb('ready', 'Ready');
     return;
   }
@@ -381,13 +466,17 @@ async function runLoop(taskId, instruction, workMsg) {
 
 async function planAndRun(instruction) {
   setOrb('working', 'Kaam shuru...');
+  showTyping(true);
   const workMsg = appendMsg('assistant', 'Kaam shuru kar raha hoon...');
   let plan;
-  try { plan = await api('/plan', {instruction: instruction}); }
+  try { plan = await api('/plan', {instruction: instruction}, 30000); }
   catch (e) {
+    showTyping(false);
     workMsg.textContent = 'Plan nahi ban paya: ' + e.message;
+    addActions(workMsg, [{label: 'Dobara try karo', fn: () => planAndRun(instruction)}]);
     setOrb('error', 'Atak gaya'); return;
   }
+  showTyping(false);
   if (plan.agent && plan.agent.title) setOrb('working', 'Kaam ho raha hai...');
   await runLoop(plan.task_id, instruction, workMsg);
 }
@@ -397,9 +486,14 @@ async function allowStep() {
   hideApproval();
   setOrb('working', 'Kaam aage badh raha hai...');
   const p = pending; pending = null;
-  if (!p.stepId) { appendMsg('assistant', 'Step samajh nahi aaya. Dobara bolo, main phir se shuru karta hoon.'); setOrb('ready','Ready'); return; }
+  if (!p.stepId) {
+    appendMsg('assistant', 'Step samajh nahi aaya. Dobara bolo, main phir se shuru karta hoon.');
+    setOrb('ready', 'Ready'); return;
+  }
+  showTyping(true);
   try {
-    const ac = await api('/approve_and_continue', {task_id: p.taskId, step_id: p.stepId, limit: 5});
+    const ac = await api('/approve_and_continue', {task_id: p.taskId, step_id: p.stepId, limit: 5}, 60000);
+    showTyping(false);
     if (ac.status === 'completed') {
       const prev = payloadText(ac.approved && ac.approved.payload);
       appendMsg('assistant', prev ? 'Ho gaya.\n' + prev : 'Ho gaya.');
@@ -410,31 +504,34 @@ async function allowStep() {
     const workMsg = appendMsg('assistant', 'Kaam aage badha raha hoon...');
     await runLoop(p.taskId, p.instruction, workMsg);
   } catch (e) {
-    appendMsg('assistant', 'Allow me gadbad ho gayi: ' + e.message);
+    showTyping(false);
+    appendMsg('assistant', 'Allow me gadbad ho gayi: ' + e.message, [{label: 'Dobara try karo', fn: () => planAndRun(p.instruction)}]);
     setOrb('error', 'Atak gaya');
   }
 }
 async function denyStep() {
   const p = pending; pending = null;
   hideApproval();
-  if (p && p.stepId) { try { await api('/reject', {task_id: p.taskId, step_id: p.stepId}); } catch (e) {} }
+  if (p && p.stepId) { try { await api('/reject', {task_id: p.taskId, step_id: p.stepId}, 15000); } catch (e) {} }
   appendMsg('assistant', 'Theek hai, ruk gaya. Jab bolo tab karenge.');
   setOrb('ready', 'Ready');
 }
 
-async function sendCurrent() {
-  const input = $('instruction');
-  const raw = input.value.trim();
-  if (!raw) return;
-  input.value = '';
-  appendMsg('user', raw);
-  if (/^plan\s+/i.test(raw)) {
-    await planAndRun(raw.replace(/^plan\s+/i, '').trim());
-    return;
-  }
+async function sendText(raw, alreadyShown) {
+  if (sending) return;
+  sending = true;
+  $('sendBtn').disabled = true;
+  if (!alreadyShown) appendMsg('user', raw);
   setOrb('working', 'Soch raha hoon...');
+  showTyping(true);
   try {
-    const r = await api('/chat', {message: raw});
+    if (/^plan\s+/i.test(raw)) {
+      showTyping(false);
+      await planAndRun(raw.replace(/^plan\s+/i, '').trim());
+      return;
+    }
+    const r = await api('/chat', {message: raw}, 45000);
+    showTyping(false);
     if (r.mode === 'plan_guidance') {
       appendMsg('assistant', 'Theek hai, isko kaam me badal ke shuru karta hoon.');
       await planAndRun(raw);
@@ -445,41 +542,79 @@ async function sendCurrent() {
     speak(reply);
     setOrb('ready', 'Ready');
   } catch (e) {
-    appendMsg('assistant', 'Connection me gadbad hai: ' + e.message);
+    showTyping(false);
+    appendMsg('assistant', 'Jawab nahi aaya (' + e.message + '). Ek baar phir try karo.', [
+      {label: 'Dobara bhejo', fn: () => sendText(raw, false)}
+    ]);
     setOrb('error', 'Atak gaya');
+  } finally {
+    sending = false;
+    $('sendBtn').disabled = false;
   }
+}
+function sendCurrent() {
+  const input = $('instruction');
+  const raw = input.value.trim();
+  if (!raw) return;
+  input.value = '';
+  sendText(raw, false);
 }
 
 function toggleMic() {
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-  if (!SR) { appendMsg('assistant', 'Is browser me mic support nahi mila. Type karke bhej do.'); return; }
+  if (!SR) {
+    appendMsg('assistant', 'Is browser me bolne wala (mic recognition) support nahi hai. Type karke bhej do — Victus samajhega.');
+    return;
+  }
   if (!recognition) {
     recognition = new SR();
     recognition.lang = 'en-IN';
-    recognition.interimResults = false;
+    recognition.interimResults = true;
     recognition.maxAlternatives = 1;
     recognition.onresult = async (e) => {
-      const text = (e.results && e.results[0] && e.results[0][0] && e.results[0][0].transcript) || '';
-      let cleaned = text;
-      try {
-        const d = await api('/voice/clean', {text: text});
-        if (d && d.text) cleaned = d.text;
-      } catch (err) {}
-      $('instruction').value = cleaned;
-      setOrb('ready', 'Sun liya, clean kar diya');
+      let finalText = '';
+      for (let i = e.resultIndex; i < e.results.length; i++) {
+        const res = e.results[i];
+        const txt = res[0] && res[0].transcript ? res[0].transcript : '';
+        if (res.isFinal) finalText = txt; else $('instruction').value = txt;
+      }
+      if (finalText) {
+        let cleaned = finalText;
+        try {
+          const d = await api('/voice/clean', {text: finalText}, 20000);
+          if (d && d.text) cleaned = d.text;
+        } catch (err) {}
+        $('instruction').value = cleaned;
+        setOrb('ready', 'Sun liya, clean kar diya');
+      }
     };
-    recognition.onerror = () => { listening = false; $('micBtn').classList.remove('listening'); setOrb('ready','Ready'); };
+    recognition.onerror = (e) => {
+      listening = false;
+      $('micBtn').classList.remove('listening');
+      let msg = 'Mic me gadbad ho gayi. Ek baar phir mic dabao.';
+      if (e.error === 'not-allowed') msg = 'Mic ki permission nahi mili. Browser me is page ke liye microphone ALLOW karo, phir mic dabao. Tab tak type karke bhej do.';
+      else if (e.error === 'audio-capture') msg = 'Mic nahi mila. Headphone/mic check karke dobara try karo.';
+      else if (e.error === 'network') msg = 'Bolne wali service ko internet nahi mila. Type karke bhej do.';
+      appendMsg('assistant', msg);
+      setOrb('ready', 'Ready');
+    };
     recognition.onend = () => { listening = false; $('micBtn').classList.remove('listening'); };
   }
-  if (listening) { recognition.stop(); return; }
+  if (listening) { try { recognition.stop(); } catch (e) {} return; }
   listening = true;
   $('micBtn').classList.add('listening');
   setOrb('working', 'Sun raha hoon... bolo');
-  try { recognition.start(); } catch (e) { listening = false; $('micBtn').classList.remove('listening'); }
+  try { recognition.start(); }
+  catch (e) {
+    listening = false;
+    $('micBtn').classList.remove('listening');
+    appendMsg('assistant', 'Mic shuru nahi hua (' + e.message + '). Ek baar phir try karo, ya type karke bhejo.');
+    setOrb('ready', 'Ready');
+  }
 }
 
 function newChat() {
-  $('messages').innerHTML = '';
+  document.querySelectorAll('#messages .msg').forEach(el => { if (el.id !== 'typingBubble') el.remove(); });
   hideApproval();
   pending = null;
   appendMsg('assistant', 'Nayi chat shuru. Batao, kya karna hai?');
@@ -497,7 +632,7 @@ function presetOllama() {
 }
 async function loadBrain() {
   try {
-    const b = await api('/brain');
+    const b = await api('/brain', undefined, 15000);
     if (!$('brainEnabled').dataset.touched) $('brainEnabled').checked = !!b.llm_enabled;
     const setIf = (id, val) => { const el = $(id); if (!el.dataset.touched) el.value = val || ''; };
     setIf('brainBaseUrl', b.base_url || 'http://127.0.0.1:11434/v1');
@@ -508,7 +643,8 @@ async function loadBrain() {
       ? 'Brain ON · ' + (b.model || b.resolved_model || 'local model')
       : 'Brain OFF · local mode';
     if (b.gateway_ready) $('brainTestResult').textContent = 'Brain ready hai: ' + (b.model || '');
-  } catch (e) {}
+    return b;
+  } catch (e) { return null; }
 }
 async function saveBrain() {
   $('brainTestResult').textContent = 'Save kar raha hoon...';
@@ -519,7 +655,7 @@ async function saveBrain() {
       model: $('brainModel').value.trim(),
       provider: $('brainProvider').value.trim() || 'openai_compatible',
       timeout_s: Number($('brainTimeout').value || 60)
-    });
+    }, 20000);
     ['brainEnabled','brainBaseUrl','brainModel','brainProvider','brainTimeout'].forEach(id => { delete $(id).dataset.touched; });
     await loadBrain();
     $('brainTestResult').textContent = 'Save ho gaya.';
@@ -528,41 +664,64 @@ async function saveBrain() {
 async function testBrain() {
   $('brainTestResult').textContent = 'Test kar raha hoon...';
   try {
-    const d = await api('/brain/test', {prompt: 'Reply with exactly: VICTUS_OK'});
+    const d = await api('/brain/test', {prompt: 'Reply with exactly: VICTUS_OK'}, 140000);
     $('brainTestResult').textContent = d.ok ? ('OK — ' + (d.reply || '') + ' (' + (d.model || '') + ')') : ('Fail: ' + (d.error || 'unknown error'));
   } catch (e) { $('brainTestResult').textContent = 'Fail: ' + e.message; }
   await loadBrain();
 }
 async function loadVocab() {
   try {
-    const c = await api('/voice/config');
+    const c = await api('/voice/config', undefined, 15000);
     $('vocabInput').value = ((c && c.vocabulary) || []).join(', ');
   } catch (e) {}
 }
 async function saveVocab() {
   const words = $('vocabInput').value.split(',').map(s => s.trim()).filter(Boolean);
   try {
-    await api('/voice/config', {vocabulary: words});
+    await api('/voice/config', {vocabulary: words}, 20000);
     $('vocabResult').textContent = 'Save ho gaya: ' + words.join(', ');
   } catch (e) { $('vocabResult').textContent = 'Save fail: ' + e.message; }
 }
 async function killAll() {
-  try { await api('/kill', {}); } catch (e) {}
+  try { await api('/kill', {}, 15000); } catch (e) {}
   appendMsg('assistant', 'Sab ruk gaya hai (kill switch). Wapas chalane ke liye Settings me Resume dabao.');
   setOrb('error', 'Ruka hua hai');
 }
 async function resumeAll() {
-  try { await api('/resume', {}); } catch (e) {}
+  try { await api('/resume', {}, 15000); } catch (e) {}
   appendMsg('assistant', 'Resume ho gaya. Batao kya karna hai.');
   setOrb('ready', 'Ready');
 }
 
 /* ---------------- init ---------------- */
 $('instruction').addEventListener('keydown', (e) => { if (e.key === 'Enter') sendCurrent(); });
+/* floating particles around the orb (premium feel, no extra clutter) */
+(function makeParticles() {
+  const wrap = $('orbWrap');
+  for (let i = 0; i < 26; i++) {
+    const s = document.createElement('span');
+    s.className = 'p';
+    s.style.left = (Math.random() * 96) + '%';
+    s.style.top = (Math.random() * 96) + '%';
+    s.style.animationDelay = (Math.random() * 3) + 's';
+    s.style.animationDuration = (2.4 + Math.random() * 2.4) + 's';
+    const sc = 0.6 + Math.random() * 1.1;
+    s.style.width = (5 * sc) + 'px';
+    s.style.height = (5 * sc) + 'px';
+    wrap.appendChild(s);
+  }
+})();
 (async function init() {
+  let healthy = false;
+  try { const h = await api('/health', undefined, 10000); healthy = !!(h && h.ok); } catch (e) {}
+  if (!healthy) {
+    setOrb('error', 'Server band lag raha hai', 'Victus server shuru karo (port 8787)');
+    appendMsg('assistant', 'Server se connection nahi mil raha. Victus server chalu karke page refresh karo — phir sab chalega.');
+    return;
+  }
   let shown = 0;
   try {
-    const h = await api('/chat_history');
+    const h = await api('/chat_history', undefined, 15000);
     (h.items || []).forEach(it => {
       const t = String(it.text || '');
       if (it.kind === 'chat_user') appendMsg('user', t.replace(/^user:\s*/, ''));
@@ -571,8 +730,11 @@ $('instruction').addEventListener('keydown', (e) => { if (e.key === 'Enter') sen
     });
   } catch (e) {}
   if (!shown) appendMsg('assistant', 'Main Victus hoon. Kuch bolo, likho ya mic dabao — main baat bhi karunga aur kaam bhi.');
-  await loadBrain();
+  const b = await loadBrain();
   await loadVocab();
+  if (b && !b.llm_enabled) {
+    appendMsg('assistant', 'Ek note: abhi Brain OFF hai, isliye main local mode me hoon (kaam karunga, par baat-cheet simple hogi). Smart jawab ke liye gear (⚙) me Brain ON karke Ollama setup karo.');
+  }
   setOrb('ready', 'Ready');
 })();
 </script>

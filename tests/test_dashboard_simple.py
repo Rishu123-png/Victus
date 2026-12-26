@@ -49,6 +49,17 @@ def test_dashboard_wires_the_core_flows() -> None:
         assert needle in html
 
 
+def test_dashboard_premium_orb_and_flow_feedback() -> None:
+    html = _html()
+    # Jarvis-premium orb: layered rings + floating particles, status only
+    for marker in ("orb-core", "ring-a", "ring-b", "ring-c", "orbWrap"):
+        assert marker in html
+    # no silent failures: health check, request timeouts, typing
+    # indicator and retry actions must all be wired
+    for marker in ("/health", "AbortController", "showTyping", "Dobara try karo", "Dobara bhejo"):
+        assert marker in html
+
+
 def test_approval_card_hidden_until_needed() -> None:
     html = _html()
     # approval UI exists but stays hidden until the backend asks
