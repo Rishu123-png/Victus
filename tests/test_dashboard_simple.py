@@ -19,7 +19,8 @@ def _html() -> str:
 def test_dashboard_is_small_single_screen() -> None:
     html = _html()
     # old dashboard was ~89 KB of panels; the simple one stays lean
-    assert len(html.encode("utf-8")) < 68_000
+    # (limit bumped when router/proactive lines + API-key settings landed)
+    assert len(html.encode("utf-8")) < 70_000
     for required in (
         "orbPanel",
         "messages",

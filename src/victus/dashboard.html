@@ -400,12 +400,22 @@ return _origFetch(u,o);};
     <button type="button" class="icon-btn" onclick="toggleSettings(false)" aria-label="Close">&times;</button>
   </div>
 
-  <h3>Brain (Ollama / local)</h3>
-  <p class="note">Model install karna <b>zaroori nahi</b> hai — Victus bina model ke apne built-in brain (World Brain + Self-Brain + rules) se coding, screen control aur saara kaam karega. Ollama sirf extra smart baat-cheet ke liye optional hai (lagao to ON karke Save + Test).</p>
+  <h3>Brain (local + koi bhi AI API)</h3>
+  <p class="note">Model install karna <b>zaroori nahi</b> hai — Victus bina model ke apne built-in brain (World Brain + Self-Brain + rules) se coding, screen control aur saara kaam karega. Ollama sirf extra smart baat-cheet ke liye optional hai (lagao to ON karke Save + Test). <b>Koi bhi AI</b> (Groq/OpenAI/...) lagana hai to preset + API key yahan lagao — key OS credential store me jayegi, file me kabhi nahi.</p>
   <label class="check"><input type="checkbox" id="brainEnabled" onchange="this.dataset.touched='1'" /> Brain ON karo</label>
   <input type="text" id="brainBaseUrl" placeholder="Base URL (http://127.0.0.1:11434/v1)" oninput="this.dataset.touched='1'" />
   <input type="text" id="brainModel" placeholder="Model (qwen2.5:7b)" oninput="this.dataset.touched='1'" />
   <input type="text" id="brainProvider" placeholder="Provider (ollama)" oninput="this.dataset.touched='1'" />
+  <select id="brainPreset" onchange="applyBrainPreset()" style="width:100%;padding:8px;margin:4px 0;background:#111;color:#eee;border:1px solid #333;border-radius:6px">
+    <option value="">— Provider preset chuno (fills URL+provider) —</option>
+    <option value="ollama">Ollama · local (bina key)</option>
+    <option value="groq">Groq · cloud (API key chahiye)</option>
+    <option value="openai">OpenAI · cloud (API key chahiye)</option>
+    <option value="openrouter">OpenRouter · cloud (API key chahiye)</option>
+    <option value="lmstudio">LM Studio · local</option>
+  </select>
+  <input type="password" id="brainApiKey" placeholder="API key (yahan paste karo — save dabate hi connect)" autocomplete="off" oninput="this.dataset.touched='1'" />
+  <div id="brainApiKeyStatus" class="note">API key: —</div>
   <input type="number" id="brainTimeout" placeholder="Timeout seconds (60)" min="5" max="300" oninput="this.dataset.touched='1'" />
   <div class="btns">
     <button type="button" class="action" onclick="presetOllama()">Ollama preset</button>
@@ -942,6 +952,10 @@ async function loadBrain() {
     if ($('knowledgeLine') && b.knowledge) $('knowledgeLine').textContent = 'World Brain: ' + b.knowledge.total + ' topics (beginner ' + b.knowledge.beginner + ' · intermediate ' + b.knowledge.intermediate + ' · advanced ' + b.knowledge.advanced + ') + ' + b.knowledge.learned + ' internet se seekhe';
     if ($('layersLine') && b.knowledge) $('layersLine').textContent = 'Layers: Core+Approval ✓ · LLM ' + (b.gateway_ready ? 'ON' : 'OFF (rules)') + ' · Self-Brain ' + (b.self_brain && b.self_brain.built ? ('v' + b.self_brain.version) : 'bana nahi') + ' · World ' + b.knowledge.total + ' topics · Learning ' + (b.brain_learn ? b.brain_learn.stage : '');
     if ($('routerLine') && b.routes_line) $('routerLine').textContent = b.routes_line;
+    if ($('brainApiKeyStatus')) {
+      const _labels = {env: 'environment se mili hai', memory: 'is session me saved hai', credential_store: 'OS credential store me saved hai — restart ke baad bhi chalegi', legacy_file: 'purani config file se mili', none: 'koi key nahi hai — upar key daal kar Save karo'};
+      $('brainApiKeyStatus').textContent = 'API key: ' + (_labels[b.api_key_source || 'none'] || b.api_key_source);
+    }
     try {
       const p = await api('/proactive', undefined, 8000);
       if ($('proactiveLine') && p && p.signals) {
@@ -958,17 +972,35 @@ async function loadBrain() {
     return b;
   } catch (e) { return null; }
 }
+function applyBrainPreset() {
+  const presets = {
+    ollama: ['openai_compatible', 'http://127.0.0.1:11434/v1'],
+    groq: ['groq', 'https://api.groq.com/openai/v1'],
+    openai: ['openai_compatible', 'https://api.openai.com/v1'],
+    openrouter: ['openai_compatible', 'https://openrouter.ai/api/v1'],
+    lmstudio: ['openai_compatible', 'http://127.0.0.1:1234/v1']
+  };
+  const p = presets[$('brainPreset').value];
+  if (!p) return;
+  $('brainProvider').value = p[0]; $('brainProvider').dataset.touched = '1';
+  $('brainBaseUrl').value = p[1]; $('brainBaseUrl').dataset.touched = '1';
+  $('brainTestResult').textContent = 'Preset laga diya — ab API key daalo (agar chahiye), Brain ON karke Save, phir Test.';
+}
 async function saveBrain() {
   $('brainTestResult').textContent = 'Save kar raha hoon...';
   try {
-    await api('/brain/config', {
+    const body = {
       enabled: $('brainEnabled').checked,
       base_url: $('brainBaseUrl').value.trim(),
       model: $('brainModel').value.trim(),
       provider: $('brainProvider').value.trim() || 'openai_compatible',
       timeout_s: Number($('brainTimeout').value || 60)
-    }, 20000);
-    ['brainEnabled','brainBaseUrl','brainModel','brainProvider','brainTimeout'].forEach(id => { delete $(id).dataset.touched; });
+    };
+    const _k = $('brainApiKey').value.trim();
+    if (_k) body.api_key = _k;
+    await api('/brain/config', body, 20000);
+    $('brainApiKey').value = '';
+    ['brainEnabled','brainBaseUrl','brainModel','brainProvider','brainTimeout','brainApiKey'].forEach(id => { delete $(id).dataset.touched; });
     await loadBrain();
     $('brainTestResult').textContent = 'Save ho gaya.';
   } catch (e) { $('brainTestResult').textContent = 'Save fail: ' + e.message; }

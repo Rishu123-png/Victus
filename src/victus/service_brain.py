@@ -32,6 +32,28 @@ def _probe_ollama_tags(url: str) -> dict[str, Any]:
         return data
 
 
+def _keyring_store(provider: str, secret: str) -> bool:
+    """API key ko OS credential store me daalo (Windows Credential Manager
+    via keyring). Keyring na ho ya fail ho to False — caller memory-only
+    fallback par rehta hai. Key kabhi file/event/response me nahi jati."""
+    try:
+        import keyring
+
+        keyring.set_password(f"victus:{provider}:default", "api_key", secret)
+        return True
+    except Exception:
+        return False
+
+
+def _keyring_load(provider: str) -> str:
+    try:
+        import keyring
+
+        return str(keyring.get_password(f"victus:{provider}:default", "api_key") or "")
+    except Exception:
+        return ""
+
+
 class BrainMixin(ServiceBase):
     def _load_config(self) -> Any:
         path = find_config(self.config_path)
@@ -71,9 +93,11 @@ class BrainMixin(ServiceBase):
         for k, v in (patch or {}).items():
             if k in allowed:
                 cur[k] = v
-        # Never persist API keys to disk (audit H3): a key passed here stays
-        # in memory for this process only; use env vars for persistence.
-        # Legacy plaintext keys already on disk are scrubbed on every save.
+        # Never persist API keys to (tracked/plain) disk files (audit H3):
+        # settings se aayi key process memory me turant live hoti hai, aur
+        # OS credential store (keyring) me bhi save hoti hai taaki restart
+        # ke baad bhi "direct connect" rahe. Legacy plaintext keys already
+        # on disk are scrubbed on every save.
         if patch and str(patch.get("api_key") or "").strip():
             self._ephemeral_api_key = str(patch["api_key"]).strip()
         cur.pop("api_key", None)
@@ -88,6 +112,13 @@ class BrainMixin(ServiceBase):
         for k in ("provider", "base_url", "model", "chat_model", "planner_model", "api_key_env"):
             if k in cur and cur[k] is not None:
                 cur[k] = str(cur[k]).strip()
+        if patch and str(patch.get("api_key") or "").strip():
+            _provider_name = str(cur.get("provider") or "openai_compatible")
+            _secret = str(patch["api_key"]).strip()
+            if _keyring_store(_provider_name, _secret):
+                _cache: dict[str, str] = getattr(self, "_keyring_cache", None) or {}
+                _cache[_provider_name] = _secret
+                self._keyring_cache = _cache
         if "routing" in cur:
             _r = cur["routing"] if isinstance(cur["routing"], dict) else {}
             _clean: dict[str, Any] = {}
@@ -173,6 +204,8 @@ class BrainMixin(ServiceBase):
                 if os.environ.get("VICTUS_LLM_API_KEY")
                 else "memory"
                 if str(getattr(self, "_ephemeral_api_key", "") or "")
+                else "credential_store"
+                if self._stored_api_key(provider_name)
                 else "legacy_file"
                 if str(runtime.get("api_key") or "")
                 else "none"
@@ -368,6 +401,18 @@ class BrainMixin(ServiceBase):
             _layers = {}
         return {"agents": out, "platform": plat, "brain_reachable": brain_on, "layers": _layers}
 
+    def _stored_api_key(self, provider: str) -> str:
+        """OS credential store se provider ki saved key (per-provider cached).
+        Keyring unavailable ho to "" — env/memory chain iske bina chalti hai."""
+        _raw = getattr(self, "_keyring_cache", None)
+        cache: dict[str, str] = _raw if isinstance(_raw, dict) else {}
+        self._keyring_cache = cache
+        if provider in cache:
+            return str(cache[provider] or "")
+        val = _keyring_load(provider)
+        cache[provider] = val
+        return val
+
     def _brain_effective(self, purpose: str) -> dict[str, Any]:
         """Effective brain settings (env > runtime > toml) — build_gateway ka purana resolution."""
         cfg = self._load_config()
@@ -411,6 +456,7 @@ class BrainMixin(ServiceBase):
             env_api_key
             or str(getattr(self, "_ephemeral_api_key", "") or "")
             or (os.environ.get(api_key_env, "") if api_key_env else "")
+            or self._stored_api_key(provider_name)
             or str(runtime.get("api_key") or "")
         )
         timeout_s = float(runtime.get("timeout_s") or planner_cfg.get("timeout_s", 60))

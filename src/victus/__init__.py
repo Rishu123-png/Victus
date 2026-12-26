@@ -11,4 +11,4 @@ Architecture rules enforced by this package layout (see docs/adr/):
   4. `skills` declare capabilities; they never check their own permissions.
 """
 
-__version__ = "0.1.0"
+__version__ = "1.0.0"
