@@ -1,0 +1,76 @@
+# Agent Status, Brain Install aur Plugin Skills
+
+## Har agent ka asal status (live `/agents/status`)
+
+| Agent | Status | Kya chalta hai | Kya baki hai |
+|---|---|---|---|
+| **boss** | Working | Intent, routing, approvals, chat, multi-task queue | Brain LLM (Ollama) mile tab planning/smart chat aur behtar; bina model rule-based local mode |
+| **coding** | Working | Workspace read/write/patch/search, allowlisted commands, tests run | LLM brain par iterative debug loop aur strong hoga |
+| **research** | Working | DDG-first web search, fetch + summarise | Network chahiye; LLM summarise brain par better |
+| **voice** | Working | Offline clean/edit/route, vocabulary, macros (Notype-style) | LLM polish brain ON hone par; browser wake-word abhi nahi |
+| **app** | Partial (Windows pe full) | PC care (`system.info`), reminders, open/focus/type/hotkey/screenshot (approval-gated), WhatsApp draft-only | `app.action` sirf **Windows laptop** par — Linux par unsupported |
+| **media** | Partial | Research + content draft | `media.render` / `social.publish` abhi **stub** hain (plan banta hai, asal render/post nahi hota) |
+
+Live check: `GET /agents/status` har agent ke `status`, `notes` (kya working) aur
+`pending` (kya baki) calls deta hai.
+
+## Brain install — isme dikh kyun nahi raha tha?
+
+Victus ka **brain software installed hai** (gateway + planner + config; dashboard
+Brain settings me endpoint/model set hota hai). Lekin **LLM model server**
+(Ollama + pulled model jaise `qwen3:8b`) har machine par alag se install hota hai.
+Jis machine par Ollama nahi hai, wahan `/brain/test` connection-refused deta hai
+aur Victus safe rule-based local mode me chalta hai — yahi wajah thi.
+
+Laptop par Brain ON karne ke liye:
+
+1. [ollama.com](https://ollama.com) se Ollama install karo (Windows/macOS/Linux).
+2. Model pull karo: `ollama pull qwen3:8b` (ya apna pasandeeda chhota model).
+3. Victus dashboard → Brain settings: Base URL `http://127.0.0.1:11434/v1`,
+   Model `qwen3:8b`, Provider `ollama` → **Save** → **Test**.
+4. Ya seedha check karo: `GET /brain/detect` batayega reachable hai ya nahi,
+   kaun se models installed hain, aur exact agla step kya hai.
+   Dashboard ka orb-sub bhi ab jhooth nahi bolega — asli detect result dikhayega.
+
+## Famous repos se kya liya (native implementation)
+
+Poori external repos Victus ke andar wholesale copy **nahi** ki gayi (size,
+security, license aur Victus ki stdlib-first architecture ki wajah se). Unke
+sabse strong features Victus style me native banaye gaye hain:
+
+| Repo (GitHub) | Unka strong feature | Victus me status |
+|---|---|---|
+| [codeWithNitish01/OpenUltron](https://github.com/codeWithNitish01/OpenUltron) (Apache-2.0) | PC care / system status, reminders+timers, instant commands (no AI), "asks before risky", Pilot PC control | ✅ `system.info`, `reminder.*`, chat instant commands, Pilot-lite `app.action` (pehle se, approval-gated) |
+| [Open-Ultron/OpenUltron](https://github.com/Open-Ultron/OpenUltron) (MIT) | Neural orb HUD, Ollama fallback, offline wake-word | ✅ Orb + Mindspace HUD, `/brain/detect` fallback check · ⏳ wake-word pending |
+| [GauravSingh9356/J.A.R.V.I.S](https://github.com/GauravSingh9356/J.A.R.V.I.S) (MIT) | System commands, news, OCR/email tasks | ✅ System commands + news/search · ⏳ OCR/email pending (draft-only safety rule rahegi) |
+| LangChain / CrewAI / MetaGPT / AutoGen | Multi-agent frameworks | ✅ Victus ka apna 6-agent registry + boss orchestrator · ✅ ab drop-in plugin skills |
+
+Abhi baki (roadmap): wake-word, vision/camera explain, asal media render,
+calendar/Gmail, phone companion. Capability add hote hi `/agents/status`
+update ho jayega.
+
+## Plugin skills install karna (repos ke andar ke skills Victus me)
+
+Koi bhi repo/skill file Victus ke andar drop-in ho sakti hai:
+
+1. `data/plugins/` folder banao (DB wale folder ke andar) — ya
+   `VICTUS_PLUGINS_DIR` env se apna folder do.
+2. Ek `.py` file rakho jo `PLUGIN_SKILLS` define kare:
+
+   ```python
+   PLUGIN_SKILLS = [
+       {
+           "name": "weather",
+           "description": "Mausam batao",
+           "keywords": ["mausam", "weather"],
+           "allowed_capabilities": ["research.fetch"],
+       }
+   ]
+   ```
+   Ya `register_skills()` function jo `Skill`/dict list return kare.
+   Naam automatically `<file>:<name>` namespace me merge hota hai.
+3. Server start se pehle `VICTUS_ENABLE_PLUGINS=1` set karo (default OFF hai).
+4. Broken plugin files skip ho jati hain; dusre skills par asar nahi padta.
+
+⚠️ Plugin files Python code hain — sirf trusted repos/folders se load karo.
+Yahi rule hai jo actual repo install karne par bhi lagega.

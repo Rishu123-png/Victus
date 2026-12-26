@@ -86,6 +86,7 @@ export PYTHONPATH=src                       # Windows: $env:PYTHONPATH="src"
 | [`docs/adr/0005-ai-gateway.md`](docs/adr/0005-ai-gateway.md) | Routing by requirement; model IDs as data |
 | [`docs/adr/0006-mobile-cache-outbox.md`](docs/adr/0006-mobile-cache-outbox.md) | The phone is a cache and an outbox, not a replica |
 | [`docs/voice-dictation-agent.md`](docs/voice-dictation-agent.md) | Voice agent: features, privacy, API, config |
+- Agent status, Brain install & plugin skills: `docs/agent-status-and-plugins.md`
 
 ## Definition of done
 

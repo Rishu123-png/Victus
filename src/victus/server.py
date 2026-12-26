@@ -173,6 +173,12 @@ class Handler(BaseHTTPRequestHandler):
             if parsed.path == "/kill_status":
                 from .runtime import is_killed
                 return _json(self, 200, {"killed": is_killed(self.svc.db_path)})
+            if parsed.path == "/brain/detect":
+                return _json(self, 200, self.svc.brain_detect())
+            if parsed.path == "/agents/status":
+                return _json(self, 200, self.svc.agents_status())
+            if parsed.path == "/reminders":
+                return _json(self, 200, self.svc.list_reminders())
             if parsed.path in ("/brain", "/brain/config"):
                 return _json(self, 200, self.svc.brain_status())
             if len(parts) == 2 and parts[0] == "tasks":
@@ -319,6 +325,10 @@ class Handler(BaseHTTPRequestHandler):
                 if isinstance(patch, dict):
                     self.svc.save_brain_config(patch)
                 return _json(self, 200, self.svc.brain_status())
+            if parsed.path == "/reminders":
+                return _json(self, 200, self.svc.set_reminder(str(body.get("text") or ""), body.get("delay_seconds")))
+            if parsed.path == "/reminders/cancel":
+                return _json(self, 200, self.svc.cancel_reminder(str(body.get("id") or "")))
             if parsed.path == "/brain/test":
                 prompt = str(body.get("prompt") or "Reply with exactly: VICTUS_OK")
                 return _json(self, 200, self.svc.test_brain(prompt))

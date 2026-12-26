@@ -7,7 +7,7 @@ from __future__ import annotations
 
 from typing import Any, Mapping, Sequence
 
-from . import tasks
+from . import reminders as reminder_mod, tasks
 from .gateway import Gateway, require_keys
 
 
@@ -26,6 +26,9 @@ ALLOWED_CAPABILITIES = {
     "voice.clean",
     "voice.edit",
     "voice.route",
+    "system.info",
+    "reminder.set",
+    "reminder.list",
 }
 
 
@@ -96,6 +99,12 @@ def rule_plan(instruction: str, *, allowed_capabilities: set[str] | None = None)
         steps = [{"id": "s1", "capability": "app.action", "resource": "app:screen", "input": {"action": "screenshot", "args": {}}}]
     elif lower in {"screen info", "screen size"} and _can("app.action"):
         steps = [{"id": "s1", "capability": "app.action", "resource": "app:screen", "input": {"action": "screen_info", "args": {}}}]
+    elif any(p in lower for p in ("system status", "pc status", "laptop status", "system info", "battery batao", "kitna ram", "ram kitna", "storage batao", "disk batao", "cpu batao")) and _can("system.info"):
+        steps = [{"id": "s1", "capability": "system.info", "resource": "system:info", "input": {}}]
+    elif any(p in lower for p in ("my reminders", "list reminders", "pending reminders")) and _can("reminder.list"):
+        steps = [{"id": "s1", "capability": "reminder.list", "resource": "reminder:pending", "input": {}}]
+    elif reminder_mod.is_reminder_intent(instruction) and _can("reminder.set"):
+        steps = [{"id": "s1", "capability": "reminder.set", "resource": "reminder:pending", "input": {"text": reminder_mod.extract_reminder_text(instruction), "delay_seconds": reminder_mod.parse_delay_seconds(instruction)}}]
     elif lower.startswith("open ") and _can("app.action") and not lower.startswith("open file "):
         target = instruction[5:].strip()
         target_lower = target.lower()

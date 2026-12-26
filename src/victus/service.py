@@ -8,7 +8,7 @@ import re
 from dataclasses import dataclass
 from typing import Any, Mapping
 
-from . import agents, app_control, commands, planner, skills, tasks, voice, webtools, workspace
+from . import agents, app_control, commands, planner, reminders, skills, system_info, tasks, voice, webtools, workspace
 from .approval import MemoryLeaseLedger, SQLiteLeaseLedger, make_lease
 from .config import find_config, load_config
 from .events import EventStore, open_db
@@ -18,6 +18,12 @@ from .kernel import Capability, Channel, Effect, Grant, Taint
 from .memory import Memory
 from . import profile as profile_mod
 from .runtime import is_killed
+
+
+def _probe_ollama_tags(url: str) -> dict[str, Any]:
+    import urllib.request
+    with urllib.request.urlopen(url, timeout=2.5) as resp:
+        return json.loads(resp.read().decode("utf-8", errors="replace"))
 
 
 def demo_caps() -> list[Capability]:
@@ -36,6 +42,9 @@ def demo_caps() -> list[Capability]:
         Capability("voice.clean", Effect.PURE, frozenset({Channel.TEXT, Channel.VOICE}), resources=("voice:",)),
         Capability("voice.edit", Effect.PURE, frozenset({Channel.TEXT, Channel.VOICE}), resources=("voice:",)),
         Capability("voice.route", Effect.PURE, frozenset({Channel.TEXT, Channel.VOICE}), resources=("voice:",)),
+        Capability("system.info", Effect.PURE, frozenset({Channel.TEXT, Channel.REMOTE, Channel.VOICE}), resources=("system:",)),
+        Capability("reminder.list", Effect.PURE, frozenset({Channel.TEXT, Channel.REMOTE}), resources=("reminder:",)),
+        Capability("reminder.set", Effect.REVERSIBLE, frozenset({Channel.TEXT, Channel.REMOTE}), resources=("reminder:",)),
     ]
 
 
@@ -140,6 +149,20 @@ def build_executor(store: EventStore, *, db_path: str, grants: tuple[Grant, ...]
                 summary = " ".join(lines[:6])[:800]
                 return {"summary": summary, "chars": len(text)}
             ex.register(cap, _summarise)
+        elif cap.name == "system.info":
+            ex.register(cap, lambda step: system_info.gather_system_info(root))
+        elif cap.name == "reminder.set":
+            def _remind_set(step: tasks.Step) -> Mapping[str, Any]:
+                rs = reminders.ReminderStore(os.path.join(os.path.dirname(db_path) or ".", "reminders.json"))
+                delay = step.input.get("delay_seconds")
+                r = rs.add(str(step.input.get("text", "")), delay_seconds=(int(delay) if delay is not None else None))
+                return {"ok": True, "reminder": r}
+            ex.register(cap, _remind_set)
+        elif cap.name == "reminder.list":
+            def _remind_list(step: tasks.Step) -> Mapping[str, Any]:
+                rs = reminders.ReminderStore(os.path.join(os.path.dirname(db_path) or ".", "reminders.json"))
+                return {"ok": True, "reminders": rs.list_pending()}
+            ex.register(cap, _remind_list)
         else:
             ex.register(cap, _ok(cap.name))
     return ex
@@ -151,6 +174,18 @@ class VictusService:
     grants: tuple[Grant, ...] = ()
     workspace_root: str | None = None
     config_path: str | None = None
+
+    def __post_init__(self) -> None:
+        # Opt-in drop-in skill plugins (VICTUS_ENABLE_PLUGINS=1): user ke
+        # famous-repo skills Victus ke andar load hote hain. Default OFF.
+        if os.environ.get("VICTUS_ENABLE_PLUGINS", "").strip().lower() in {"1", "true", "yes", "on"}:
+            try:
+                base = os.environ.get("VICTUS_PLUGINS_DIR") or os.path.join(
+                    os.path.dirname(self.db_path) or ".", "plugins"
+                )
+                skills.load_plugin_skills(base)
+            except Exception:
+                pass
 
     def _load_config(self):
         path = find_config(self.config_path)
@@ -265,6 +300,168 @@ class VictusService:
             return {"ok": True, "model": model, "reply": str(text)[:500]}
         except Exception as e:
             return {"ok": False, "model": model, "error": str(e)}
+
+    def brain_detect(self, _probe=None) -> dict[str, Any]:
+        """Asli brain check: Ollama model server reachable hai ya nahi.
+
+        Config ON hona kaafi nahi — model server (Ollama + pulled model)
+        machine par hona chahiye. Victus ka brain software installed hai;
+        yeh batata hai model mila ya laptop par install karna hai.
+        """
+        st = self.brain_status()
+        base = str(st.get("base_url") or "")
+        origin = base[:-2] if base.endswith("/v1") else base.rstrip("/")
+        probe = _probe or _probe_ollama_tags
+        candidates = [origin + "/api/tags"] if origin else []
+        if "11434" not in origin:
+            candidates.append("http://127.0.0.1:11434/api/tags")
+        models: list[str] = []
+        reachable = False
+        used = None
+        error = None
+        for url in candidates:
+            try:
+                data = probe(url) or {}
+                models = [
+                    str(m.get("name"))
+                    for m in (data.get("models") or [])
+                    if isinstance(m, dict) and m.get("name")
+                ]
+                reachable = True
+                used = url
+                break
+            except Exception as e:  # noqa: BLE001
+                error = str(e)
+        configured_model = str(st.get("model") or "")
+        model_present = any(
+            configured_model and (m == configured_model or m.startswith(configured_model))
+            for m in models
+        )
+        if reachable and model_present:
+            rec = f"Brain ready hai — Ollama chal raha hai aur {configured_model} model installed hai."
+        elif reachable:
+            rec = (
+                f"Ollama chal raha hai lekin {configured_model or 'koi model'} nahi mila. "
+                f"Laptop par chalao: ollama pull {configured_model or 'qwen3:8b'}"
+            )
+        else:
+            rec = (
+                "Ollama nahi mila. Laptop par Ollama install karke model pull karo "
+                "(ollama pull qwen3:8b) — Victus ka brain tab ON hoga. Tab tak Victus "
+                "rule-based local mode me safe chalega."
+            )
+        return {
+            "configured_url": base,
+            "configured_model": configured_model,
+            "reachable": reachable,
+            "ollama_url": used,
+            "models": models,
+            "model_present": model_present,
+            "error": error,
+            "recommendation": rec,
+        }
+
+    def _brain_socket_reachable(self) -> bool:
+        try:
+            import socket
+            from urllib.parse import urlparse
+
+            u = urlparse(str(self.brain_status().get("base_url") or ""))
+            host = u.hostname or "127.0.0.1"
+            if u.port:
+                port = u.port
+            elif host in ("127.0.0.1", "localhost"):
+                port = 11434
+            else:
+                port = 443 if u.scheme == "https" else 80
+            s = socket.socket()
+            s.settimeout(0.35)
+            try:
+                return s.connect_ex((host, port)) == 0
+            finally:
+                s.close()
+        except Exception:
+            return False
+
+    def agents_status(self) -> dict[str, Any]:
+        """Har agent ka asal status: kya working hai, kya baki hai."""
+        import platform as _platform
+
+        brain_on = self._brain_socket_reachable()
+        plat = _platform.system()
+        is_win = plat == "Windows"
+        out: list[dict[str, Any]] = []
+        for a in agents.list_agents():
+            notes: list[str] = []
+            pending: list[str] = []
+            status = "working"
+            name = a["name"]
+            if name == "boss":
+                notes.append(
+                    "Brain LLM ON hai (Ollama reachable) — gateway planning + smart chat active."
+                    if brain_on
+                    else "Brain LLM OFF hai (Ollama model server is machine par nahi mila) — "
+                    "abhi rule-based local planning chal rahi hai. Laptop par Ollama + model "
+                    "install hote hi full brain active hoga."
+                )
+            elif name == "coding":
+                notes.append("Workspace read/write/patch + allowlisted commands + tests run. LLM brain par aur behtar planning hoti hai.")
+            elif name == "research":
+                notes.append("DDG-first web search + fetch/summarise. Network chahiye hota hai.")
+            elif name == "voice":
+                notes.append("Offline clean/edit/route + macros + vocabulary chalta hai. Brain ON hone par LLM polish aur behtar hota hai.")
+            elif name == "app":
+                notes.append("PC care (system.info), reminders, open/focus/type/screenshot/hotkey aur WhatsApp draft (approval-gated, kabhi auto-send nahi).")
+                if not is_win:
+                    status = "partial"
+                    pending.append(
+                        f"app.action (open/focus/type/click) sirf Windows laptop par chalega — is machine par platform '{plat}' hai, wahan unsupported."
+                    )
+            elif name == "media":
+                status = "partial"
+                notes.append("Research + content draft taiyar karta hai.")
+                pending.append(
+                    "media.render aur social.publish abhi stub hain (plan banta hai, asal video render/post nahi hota) — ye kaam baki hai."
+                )
+            out.append(
+                {
+                    "name": name,
+                    "title": a["title"],
+                    "capabilities": a["capabilities"],
+                    "status": status,
+                    "notes": notes,
+                    "pending": pending,
+                }
+            )
+        return {"agents": out, "platform": plat, "brain_reachable": brain_on}
+
+    def _reminder_store(self) -> reminders.ReminderStore:
+        base = os.path.dirname(self.db_path) or "."
+        return reminders.ReminderStore(os.path.join(base, "reminders.json"))
+
+    def set_reminder(self, text: str, delay_seconds: Any = None) -> dict[str, Any]:
+        raw = str(text or "").strip()
+        if not raw:
+            return {"ok": False, "error": "reminder text khali hai"}
+        delay: int | None
+        if delay_seconds is None:
+            delay = reminders.parse_delay_seconds(raw)
+            clean = reminders.extract_reminder_text(raw)
+        else:
+            try:
+                delay = int(delay_seconds)
+            except Exception:
+                delay = None
+            clean = raw
+        r = self._reminder_store().add(clean, delay_seconds=delay)
+        return {"ok": True, "reminder": r}
+
+    def list_reminders(self) -> dict[str, Any]:
+        return {"ok": True, "reminders": self._reminder_store().list_pending()}
+
+    def cancel_reminder(self, rid: str) -> dict[str, Any]:
+        ok = self._reminder_store().cancel(str(rid or ""))
+        return {"ok": True, "cancelled": ok}
 
     def build_gateway(self, purpose: str = "planner") -> tuple[Gateway | None, str | None]:
         cfg = self._load_config()
@@ -659,6 +856,44 @@ class VictusService:
                     reply = "\n".join(lines)
                 self.remember("chat_assistant", f"assistant: {reply[:1000]}", source="chat", task_id=task_id)
                 return {"reply": reply, "mode": "security_scan", "scan": scan}
+            except Exception:
+                pass
+
+        # 0a) PC care + reminders (instant commands, no AI needed) — OpenUltron/JARVIS style
+        if any(p in lower for p in ("system status", "pc status", "laptop status", "system info", "battery batao", "kitna ram", "ram kitna", "storage batao", "disk batao", "cpu batao", "uptime batao")):
+            try:
+                info = system_info.gather_system_info(self.workspace_root)
+                reply = info.get("summary") or "System info nahi mil payi."
+                self.remember("chat_assistant", f"assistant: {reply[:1000]}", source="chat", task_id=task_id)
+                return {"reply": reply, "mode": "system_info", "system": info}
+            except Exception:
+                pass
+
+        if reminders.is_reminder_intent(msg):
+            try:
+                store = self._reminder_store()
+                if any(p in lower for p in ("my reminders", "list reminders", "pending reminders", "reminders batao", "reminders dikhao")):
+                    pending = store.list_pending()
+                    if pending:
+                        lines = ["Ye tumhare pending reminders hain:"]
+                        for r in pending:
+                            lines.append(f"- [{r.get('id')}] {r.get('due_at')} — {r.get('text')}")
+                    else:
+                        lines = ["Abhi koi pending reminder nahi hai."]
+                    reply = "\n".join(lines)
+                    self.remember("chat_assistant", f"assistant: {reply[:1000]}", source="chat", task_id=task_id)
+                    return {"reply": reply, "mode": "reminder_list", "reminders": pending}
+                delay = reminders.parse_delay_seconds(msg)
+                if delay is None:
+                    reply = "Kab remind karun? Aise bolo: 'remind me in 10 minutes to call mom'."
+                    self.remember("chat_assistant", f"assistant: {reply[:1000]}", source="chat", task_id=task_id)
+                    return {"reply": reply, "mode": "reminder_ask_time"}
+                clean = reminders.extract_reminder_text(msg)
+                r = store.add(clean, delay_seconds=delay)
+                when = f"{delay//3600} ghante" if delay >= 3600 else (f"{delay//60} minute" if delay >= 60 else f"{delay} second")
+                reply = f"Theek hai boss, {when} me yaad dila dunga: {clean}."
+                self.remember("chat_assistant", f"assistant: {reply[:1000]}", source="chat", task_id=task_id)
+                return {"reply": reply, "mode": "reminder", "reminder": r}
             except Exception:
                 pass
 

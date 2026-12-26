@@ -836,6 +836,12 @@ async function loadBrain() {
       ? 'Brain ON · ' + (b.model || b.resolved_model || 'local model')
       : 'Brain OFF · local mode';
     if (b.gateway_ready) $('brainTestResult').textContent = 'Brain ready hai: ' + (b.model || '');
+    try {
+      const d = await api('/brain/detect', undefined, 8000);
+      if (d) $('orbSub').textContent = d.reachable
+        ? 'Brain ON · ' + (d.model_present ? d.configured_model : 'Ollama mila, model pull karo')
+        : 'Brain model nahi mila · Ollama laptop par install karo';
+    } catch (e) {}
     return b;
   } catch (e) { return null; }
 }

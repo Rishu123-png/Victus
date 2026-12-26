@@ -5,6 +5,7 @@ No secrets, no exploit tooling, no tracking/spy capabilities.
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass, field
 
 
@@ -59,6 +60,18 @@ SKILLS: dict[str, Skill] = {
         keywords=("open", "click", "type", "screenshot", "window", "whatsapp", "chrome", "github", "automate"),
         allowed_capabilities=("app.action", "command.run", "workspace.write", "workspace.patch"),
     ),
+    "pc_care": Skill(
+        name="pc_care",
+        description="PC care (OpenUltron/JARVIS-style instant commands): system status, RAM/CPU/disk/battery/uptime, top processes — no AI needed.",
+        keywords=("system status", "pc status", "laptop status", "ram", "battery", "cpu", "disk", "storage", "uptime", "process", "system info"),
+        allowed_capabilities=("system.info",),
+    ),
+    "reminders": Skill(
+        name="reminders",
+        description="Reminders and timers: 'remind me in 10 minutes to ...', list/cancel pending reminders. Local only.",
+        keywords=("remind", "reminder", "timer", "alarm", "yaad dila"),
+        allowed_capabilities=("reminder.set", "reminder.list"),
+    ),
 }
 
 
@@ -85,3 +98,63 @@ def skills_prompt(text: str) -> str:
     for s in picked:
         lines.append(f"- {s.name}: {s.description}")
     return "\n".join(lines)
+
+def load_plugin_skills(directory) -> list[str]:
+    """Drop-in skill plugins: famous-repo skills Victus ke andar install karo.
+
+    *directory* ke har ``*.py`` file me ``PLUGIN_SKILLS`` (dicts ki list:
+    name/description/keywords/allowed_capabilities) ya ``register_skills()``
+    (Skill/dict list return kare) hona chahiye. Names ``<file>:<name>``
+    namespace me merge hote hain taaki collisions na hon. Broken files skip.
+    Sirf trusted directories se load karo — plugin files Python code hain
+    (repo install karna = uska code chalana). Default me loader OFF hai;
+    service sirf ``VICTUS_ENABLE_PLUGINS=1`` par autoload karta hai.
+    """
+    import importlib.util
+    from pathlib import Path
+
+    loaded: list[str] = []
+    root = Path(directory)
+    if not root.is_dir():
+        return loaded
+    for path in sorted(root.glob("*.py")):
+        if path.name.startswith("_"):
+            continue
+        try:
+            spec = importlib.util.spec_from_file_location(f"victus_plugin_{path.stem}", path)
+            if spec is None or spec.loader is None:
+                continue
+            mod = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(mod)
+            items = list(getattr(mod, "PLUGIN_SKILLS", []) or [])
+            reg = getattr(mod, "register_skills", None)
+            if callable(reg):
+                items.extend(list(reg() or []))
+        except Exception:
+            continue
+        for item in items:
+            try:
+                if isinstance(item, Skill):
+                    name, desc = item.name, item.description
+                    kws = [str(k) for k in item.keywords]
+                    caps = [str(c) for c in item.allowed_capabilities]
+                elif isinstance(item, dict):
+                    name = str(item.get("name") or "")
+                    desc = str(item.get("description") or "")
+                    kws = [str(k) for k in (item.get("keywords") or [])]
+                    caps = [str(c) for c in (item.get("allowed_capabilities") or [])]
+                else:
+                    continue
+                if not re.fullmatch(r"[a-z0-9_-]+", name or ""):
+                    continue
+                full = f"{path.stem}:{name}"
+                SKILLS[full] = Skill(
+                    name=full,
+                    description=desc,
+                    keywords=tuple(kws),
+                    allowed_capabilities=tuple(caps),
+                )
+                loaded.append(full)
+            except Exception:
+                continue
+    return loaded

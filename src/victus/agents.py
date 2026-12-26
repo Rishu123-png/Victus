@@ -38,6 +38,9 @@ AGENTS: dict[str, AgentSpec] = {
             "voice.clean",
             "voice.edit",
             "voice.route",
+            "system.info",
+            "reminder.set",
+            "reminder.list",
         ),
     ),
     "app": AgentSpec(
@@ -46,6 +49,8 @@ AGENTS: dict[str, AgentSpec] = {
         description="Laptop/app automation: open/focus/type/hotkey in allowed desktop apps (approval-gated).",
         capabilities=(
             "app.action",
+            "system.info",
+            "reminder.list",
             "workspace.list",
             "workspace.read",
             "workspace.search",
@@ -129,6 +134,12 @@ def list_agents() -> list[dict[str, Any]]:
 def route_instruction(instruction: str) -> AgentSpec:
     raw = instruction.strip()
     lower = raw.lower()
+
+    # PC care + reminders (OpenUltron-style instant commands)
+    if any(p in lower for p in ("system status", "pc status", "laptop status", "system info", "battery batao", "ram kitna", "kitna ram", "storage batao", "disk batao", "cpu batao", "uptime batao")):
+        return AGENTS["app"]
+    if "remind" in lower or "yaad dila" in lower or "yaad karna" in lower:
+        return AGENTS["boss"]
 
     # explicit local workspace/command intents -> coding
     coding_prefixes = ("read ", "list", "write ", "run ", "edit ", "patch ", "fix ", "refactor ")
