@@ -246,10 +246,8 @@ def gather_system_info(root: str | None = None) -> dict[str, Any]:
     info["battery"] = _battery_linux() or _battery_windows()
     up = _uptime_seconds()
     info["uptime_minutes"] = int(up // 60) if up else None
-    try:
-        info["load_average"] = [f"{x:.2f}" for x in os.getloadavg()]
-    except Exception:
-        info["load_average"] = None
+    _getloadavg = getattr(os, "getloadavg", None)  # POSIX-only; Windows par None
+    info["load_average"] = [f"{x:.2f}" for x in _getloadavg()] if _getloadavg else None
     info["top_processes"] = _top_processes()
     info["temp_junk_mb"] = _dir_size_mb(tempfile.gettempdir())
     info["summary"] = summarize(info)
