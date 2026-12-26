@@ -56,7 +56,8 @@ def test_dashboard_premium_orb_and_flow_feedback() -> None:
         assert marker in html
     # no silent failures: health check, request timeouts, typing
     # indicator and retry actions must all be wired
-    for marker in ("/health", "AbortController", "showTyping", "Dobara try karo", "Dobara bhejo"):
+    for marker in ("/health", "AbortController", "showTyping", "Dobara try karo", "Dobara bhejo",
+                   "pickVoice", "hi-IN", "en-IN", "getVoices"):
         assert marker in html
 
 

@@ -358,20 +358,62 @@ function showTyping(on) {
   $('typingBubble').style.display = on ? 'block' : 'none';
   if (on) scrollDown();
 }
+let cachedVoice = null;
+/* Indian/Hinglish voice first — never the default American voice if an
+   Indian (hi-IN / en-IN) voice exists on this machine. */
+function pickVoice() {
+  if (cachedVoice) return cachedVoice;
+  if (!window.speechSynthesis) return null;
+  const voices = window.speechSynthesis.getVoices() || [];
+  const score = (v) => {
+    const lang = (v.lang || '').toLowerCase();
+    const name = v.name || '';
+    let s = 0;
+    if (lang.startsWith('hi')) s += 100;
+    else if (lang === 'en-in') s += 90;
+    else if (lang.startsWith('en')) s += 40;
+    if (/hindi|india|hemant|kalpana|neerja|swara|prabhat|madhur|\u0939\u093f\u0928\u094d\u0926\u0940/i.test(name)) s += 60;
+    if (v.default) s += 5;
+    return s;
+  };
+  let best = null; let bestScore = -1;
+  voices.forEach(v => { const s = score(v); if (s > bestScore) { bestScore = s; best = v; } });
+  cachedVoice = best;
+  return best;
+}
+if (window.speechSynthesis) {
+  window.speechSynthesis.onvoiceschanged = () => { cachedVoice = null; pickVoice(); };
+}
+function prepSpeechText(text) {
+  return String(text || '')
+    .replace(/https?:\/\/\S+/g, '')
+    .replace(/[#>*_`|]/g, '')
+    .replace(/[^\p{L}\p{N}\s.,!?;:'"%-]/gu, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 400);
+}
 function speak(text) {
-  if (!voiceOut || !window.speechSynthesis) return;
-  const t = String(text || '').replace(/https?:\/\/\S+/g, '').slice(0, 400);
-  if (!t.trim()) return;
-  window.speechSynthesis.cancel();
+  if (!voiceOut) return;
+  if (!window.speechSynthesis) {
+    appendMsg('assistant', 'Is browser me bolne ki suvidha (voice) nahi mili. Chrome ya Edge me kholke dekho, ya type karke baat karo.');
+    return;
+  }
+  const t = prepSpeechText(text);
+  if (!t) return;
   const u = new SpeechSynthesisUtterance(t);
-  u.rate = 1; u.pitch = 1;
+  const v = pickVoice();
+  if (v) { u.voice = v; u.lang = v.lang; }
+  u.rate = 0.95; u.pitch = 1.0;
+  u.onerror = () => appendMsg('assistant', 'Awaaz nahi nikli is browser me. Speaker button (upar 🔊) band karke type se baat karo.');
+  window.speechSynthesis.cancel();
   window.speechSynthesis.speak(u);
 }
 function toggleSpeak() {
   voiceOut = !voiceOut;
   $('speakBtn').classList.toggle('on', voiceOut);
   if (!voiceOut && window.speechSynthesis) window.speechSynthesis.cancel();
-  if (voiceOut) speak('Victus ready hai.');
+  if (voiceOut) speak('Main Victus hoon. Batao, kya karna hai?');
 }
 function toggleSettings(open) {
   $('drawer').classList.toggle('open', open);
@@ -568,7 +610,7 @@ function toggleMic() {
   }
   if (!recognition) {
     recognition = new SR();
-    recognition.lang = 'en-IN';
+    recognition.lang = 'en-IN'; // Hinglish sunne ke liye India English (Roman script)
     recognition.interimResults = true;
     recognition.maxAlternatives = 1;
     recognition.onresult = async (e) => {
