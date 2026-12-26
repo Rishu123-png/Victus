@@ -128,6 +128,15 @@ class ServiceBase:
     def morning_brief(self) -> dict[str, Any]:
         raise NotImplementedError
 
+    def list_tasks(self) -> list[dict[str, Any]]:
+        raise NotImplementedError
+
+    def proactive_brief(self) -> dict[str, Any]:
+        raise NotImplementedError
+
+    def fire_due_reminders(self) -> dict[str, Any]:
+        raise NotImplementedError
+
     def voice_dictate(
         self,
         text: str,

@@ -217,6 +217,8 @@ class Handler(BaseHTTPRequestHandler):
                 return _json(
                     self, 200, {"ok": True, "history": self.svc.list_voice_history(limit=limit)}
                 )
+            if parsed.path == "/proactive":
+                return _json(self, 200, self.svc.proactive_brief())
             if parsed.path == "/skills":
                 return _json(self, 200, self.svc.skills_status())
             if parsed.path == "/memory":
@@ -375,6 +377,8 @@ class Handler(BaseHTTPRequestHandler):
         except Exception:
             return _json(self, 400, {"error": "invalid json"})
         try:
+            if parsed.path == "/reminders/fire":
+                return _json(self, 200, self.svc.fire_due_reminders())
             if parsed.path == "/memory/backfill":
                 return _json(self, 200, self.svc.memory_backfill())
             if parsed.path == "/memory/consolidate":

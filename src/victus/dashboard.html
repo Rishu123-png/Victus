@@ -420,6 +420,7 @@ return _origFetch(u,o);};
   <div id="knowledgeLine" class="note">World Brain: —</div>
   <div id="layersLine" class="note">Layers: —</div>
   <div id="routerLine" class="note">Router: —</div>
+  <div id="proactiveLine" class="note">Proactive: —</div>
 
   <h3>Voice wale shabd</h3>
   <p class="note">Naam/words jo Victus hamesha sahi spell kare. Comma se alag likho.</p>
@@ -941,6 +942,13 @@ async function loadBrain() {
     if ($('knowledgeLine') && b.knowledge) $('knowledgeLine').textContent = 'World Brain: ' + b.knowledge.total + ' topics (beginner ' + b.knowledge.beginner + ' · intermediate ' + b.knowledge.intermediate + ' · advanced ' + b.knowledge.advanced + ') + ' + b.knowledge.learned + ' internet se seekhe';
     if ($('layersLine') && b.knowledge) $('layersLine').textContent = 'Layers: Core+Approval ✓ · LLM ' + (b.gateway_ready ? 'ON' : 'OFF (rules)') + ' · Self-Brain ' + (b.self_brain && b.self_brain.built ? ('v' + b.self_brain.version) : 'bana nahi') + ' · World ' + b.knowledge.total + ' topics · Learning ' + (b.brain_learn ? b.brain_learn.stage : '');
     if ($('routerLine') && b.routes_line) $('routerLine').textContent = b.routes_line;
+    try {
+      const p = await api('/proactive', undefined, 8000);
+      if ($('proactiveLine') && p && p.signals) {
+        const s = (p.suggestions || []);
+        $('proactiveLine').textContent = 'Proactive: ' + ((p.signals.due_reminders || []).length) + ' reminder due · ' + ((p.signals.awaiting_approval || []).length) + ' approval pending' + (s.length && s[0] ? ' — ' + s[0].text : ' — sab shant hai');
+      }
+    } catch (e) {}
     try {
       const d = await api('/brain/detect', undefined, 8000);
       if (d) $('orbSub').textContent = d.reachable

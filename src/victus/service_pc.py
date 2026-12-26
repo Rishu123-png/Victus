@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import time
 from typing import Any
 
 from . import (
@@ -103,6 +104,163 @@ class PcMixin(ServiceBase):
         except Exception:
             brief["news"] = []
         return {"reply": "\n".join(lines), "mode": "morning_brief", "brief": brief}
+
+    def _recent_workspace_files(self, *, limit: int = 5) -> list[dict[str, Any]]:
+        root = self.workspace_root or os.getcwd()
+        skip = {"data", ".git", "__pycache__", ".venv", "venv", "node_modules"}
+        found: list[tuple[float, str]] = []
+        try:
+            for dirpath, dirnames, filenames in os.walk(root):
+                dirnames[:] = [d for d in dirnames if d not in skip and not d.startswith(".")]
+                for fn in filenames:
+                    if fn.startswith("."):
+                        continue
+                    full = os.path.join(dirpath, fn)
+                    try:
+                        found.append((os.path.getmtime(full), os.path.relpath(full, root)))
+                    except OSError:
+                        pass
+        except Exception:
+            return []
+        found.sort(reverse=True)
+        return [{"name": name, "mtime": int(ts)} for ts, name in found[:limit]]
+
+    def proactive_brief(self) -> dict[str, Any]:
+        """Supervised proactive brief (Phase 9): sirf padhta hai, kuch execute
+        nahi karta. Signals — due reminders, approval-pending/failed tasks,
+        resource notes (battery/RAM/disk), recent project files. Suggestions
+        advisory hain; har action user ke control me rehta hai."""
+        from datetime import datetime
+
+        now_ts = time.time()
+        signals: dict[str, Any] = {}
+        suggestions: list[dict[str, str]] = []
+
+        # 1) Due reminders (peek — fired mark karna alag explicit endpoint hai)
+        try:
+            pending = self._reminder_store().list_pending()
+        except Exception:
+            pending = []
+        due = [r for r in pending if int(r.get("due_ts") or 0) <= now_ts]
+        upcoming = [r for r in pending if int(r.get("due_ts") or 0) > now_ts]
+        signals["due_reminders"] = [
+            {"id": r.get("id"), "text": r.get("text"), "due_at": r.get("due_at")} for r in due
+        ]
+        signals["upcoming_reminders"] = len(upcoming)
+        for r in due[:5]:
+            suggestions.append(
+                {
+                    "kind": "reminder_due",
+                    "text": f"Reminder due hai: {r.get('text')}",
+                    "hint": "POST /reminders/fire se fired mark karke announce karo.",
+                }
+            )
+
+        # 2) Tasks awaiting approval / failed (user control yahi hai)
+        try:
+            all_tasks = self.list_tasks()
+        except Exception:
+            all_tasks = []
+        awaiting = [t for t in all_tasks if t.get("status") == "awaiting_approval"]
+        failed = [t for t in all_tasks if t.get("status") == "failed"]
+        signals["awaiting_approval"] = [
+            {"task_id": t.get("task_id"), "instruction": t.get("instruction")} for t in awaiting[:5]
+        ]
+        signals["failed_tasks"] = len(failed)
+        for t in awaiting[:3]:
+            suggestions.append(
+                {
+                    "kind": "approval_pending",
+                    "text": (
+                        f"Task approval ka wait kar raha hai: "
+                        f"{str(t.get('instruction') or '')[:80]}"
+                    ),
+                    "hint": f"Task {t.get('task_id')} dashboard/chat se approve ya reject karo.",
+                }
+            )
+        if failed:
+            suggestions.append(
+                {
+                    "kind": "failed_tasks",
+                    "text": f"{len(failed)} failed task(s) pade hain.",
+                    "hint": "Dashboard me failed task kholo — repair proposal wahan se milega.",
+                }
+            )
+
+        # 3) Resource-aware notes (read-only, kabhi auto-action nahi)
+        try:
+            info = system_info.gather_system_info(self.workspace_root)
+        except Exception:
+            info = {}
+        battery = info.get("battery") or {}
+        if (
+            battery.get("percent") is not None
+            and int(battery["percent"]) < 20
+            and not battery.get("plugged_in")
+        ):
+            suggestions.append(
+                {
+                    "kind": "battery_low",
+                    "text": f"Battery {battery['percent']}% hai — heavy kaam se pehle plug in karo.",
+                    "hint": "Settings/power me charging lagao.",
+                }
+            )
+        mem = info.get("memory_mb") or {}
+        total_mb = float(mem.get("total_mb") or 0)
+        used_mb = float(mem.get("used_mb") or 0)
+        if total_mb > 0 and used_mb / total_mb > 0.9:
+            suggestions.append(
+                {
+                    "kind": "ram_high",
+                    "text": "RAM 90%+ used hai — heavy app/process band karne par socho.",
+                    "hint": "PC status me top processes dekho.",
+                }
+            )
+        disk = info.get("disk") or {}
+        d_total = float(disk.get("total_mb") or 0)
+        d_free = float(disk.get("free_mb") or 0)
+        if d_total > 0 and d_free / d_total < 0.1:
+            suggestions.append(
+                {
+                    "kind": "disk_low",
+                    "text": "Disk space 10% se kam bacha hai — Victus auto-delete nahi karta, khud cleanup plan karo.",
+                    "hint": "Temp/junk report PC status me milta hai.",
+                }
+            )
+
+        # 4) Project monitoring (lite): workspace me haal me badli files
+        recent_files = self._recent_workspace_files(limit=5)
+        signals["recent_files"] = recent_files
+        if recent_files:
+            names = ", ".join(f["name"] for f in recent_files[:3])
+            suggestions.append(
+                {
+                    "kind": "project_activity",
+                    "text": f"Workspace me haal me badle: {names}",
+                    "hint": "Pending kaam hai to bolo — plan banega, approval tumhara.",
+                }
+            )
+
+        return {
+            "ok": True,
+            "generated_at": datetime.now().isoformat(timespec="seconds"),
+            "signals": signals,
+            "suggestions": suggestions,
+        }
+
+    def fire_due_reminders(self) -> dict[str, Any]:
+        """Due reminders ko fired mark karke announce-list return karo.
+        Ye explicit user-triggered endpoint hai — proactive_brief sirf peek karta hai."""
+        try:
+            fired = self._reminder_store().pop_due()
+        except Exception as e:
+            return {"ok": False, "error": str(e), "fired": []}
+        return {
+            "ok": True,
+            "fired": [
+                {"id": r.get("id"), "text": r.get("text"), "due_at": r.get("due_at")} for r in fired
+            ],
+        }
 
     def mcp_server_configs(self) -> list[dict[str, Any]]:
         return _load_mcp_configs(self.db_path)

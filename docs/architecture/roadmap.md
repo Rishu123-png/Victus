@@ -153,6 +153,7 @@ Strict dependency order; each phase has an exit gate.
 8. **Computer & multimodal intelligence** — Windows screen understanding, UI/window-tree inspection, OCR/image understanding, voice in/out, browser + desktop capabilities, postcondition verification. *Exit: supervised end-to-end computer workflow completes with verifiable evidence.*
    **DONE (core):** postcondition verification on app actions (clipboard readback, screenshot bytes, focus title, window evidence), structured read_screen (lines/focus matches/active window). Real OCR/screen check on Windows laptop pending. See `docs/computer-multimodal.md`.
 9. **Proactive personal intelligence** — scheduled briefings, project monitoring, reminders/suggestions, background queues, resource-aware operation, multi-device if justified. *Exit: VICTUS proactively identifies useful work while user stays in control.*
+   **DONE (supervised core):** read-only `proactive_brief()` (due reminders peek, approval-pending/failed tasks, battery/RAM/disk notes, recent project files) + explicit `fire_due_reminders()`, dashboard `#proactiveLine`. Scheduler/multi-device deliberately deferred. See `docs/proactive.md`.
 
 ## 9. Testing & evaluation strategy
 
