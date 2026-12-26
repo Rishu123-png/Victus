@@ -55,7 +55,8 @@ def test_dashboard_premium_orb_and_flow_feedback() -> None:
     # Jarvis-premium orb: layered rings + floating particles, status only
     for marker in ("brainCanvas", "brain-core", "ring-a", "orbWrap",
                    "requestAnimationFrame", "corner c-tl", "speaking", "listening",
-                   "edges.forEach", "pulses", "thinking", "anode", "orb-zoom", "pollAgents"):
+                   "edges.forEach", "pulses", "thinking", "anode", "orb-zoom", "pollAgents",
+                   "office-floor", "boss-node"):
         assert marker in html
     # the old ring-layer orb is gone — the brain sphere replaces it
     for gone in ("tick-ring", "seg-ring", "orb-textring", 'class="orb-core"'):
