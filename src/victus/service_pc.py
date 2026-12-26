@@ -117,7 +117,8 @@ class PcMixin(ServiceBase):
                         continue
                     full = os.path.join(dirpath, fn)
                     try:
-                        found.append((os.path.getmtime(full), os.path.relpath(full, root)))
+                        rel = os.path.relpath(full, root).replace(os.sep, "/")
+                        found.append((os.path.getmtime(full), rel))
                     except OSError:
                         pass
         except Exception:
