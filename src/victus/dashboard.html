@@ -86,26 +86,36 @@
     mask-image:radial-gradient(ellipse at 50% 18%, black 25%, transparent 74%);
   }
   body.orb-zoom .office-floor{opacity:.95}
+  .holo-table{
+    position:absolute; left:50%; top:57%; transform:translate(-50%,-50%);
+    width:48%; height:15%; border-radius:50%; pointer-events:none; z-index:2;
+    border:2px solid rgba(94,234,212,.55);
+    background:radial-gradient(ellipse, rgba(94,234,212,.2), rgba(56,189,248,.07) 60%, transparent 75%);
+    box-shadow:0 0 30px rgba(94,234,212,.25), inset 0 0 24px rgba(94,234,212,.25);
+    opacity:0; transition:opacity .4s;
+  }
+  body.orb-zoom .holo-table{opacity:1}
   #agentLayer{position:absolute; inset:0; pointer-events:none}
   .anode{
     position:absolute; transform:translate(-50%,-50%); display:flex; flex-direction:column;
     align-items:center; gap:3px; opacity:.5; transition:opacity .3s;
   }
-  .anode .bot{position:relative; width:44px; height:54px; display:flex; flex-direction:column; align-items:center; transition:opacity .3s}
-  .anode .head{width:20px; height:20px; border-radius:50%; position:relative; background:radial-gradient(circle at 35% 30%, rgba(255,255,255,.75), transparent 45%), var(--c, #38bdf8); box-shadow:0 0 12px var(--c, #38bdf8)}
-  .anode .head::after{content:""; position:absolute; left:4px; right:4px; top:9px; height:4px; border-radius:999px; background:rgba(3,10,24,.78)}
-  .anode .body{width:26px; height:20px; margin-top:3px; border-radius:11px 11px 5px 5px; background:linear-gradient(180deg, var(--c, #38bdf8), rgba(3,10,24,.25)); opacity:.92}
-  .anode .desk{width:40px; height:5px; border-radius:999px; margin-top:3px; background:rgba(148,197,255,.35); position:relative}
-  .anode.boss-node .bot{width:62px; height:76px}
-  .anode.boss-node .head{width:29px; height:29px}
-  .anode.boss-node .head::after{top:13px; height:5px}
-  .anode.boss-node .body{width:38px; height:28px}
-  .anode.boss-node .desk{width:58px}
-  .anode.boss-node::before{
-    content:""; position:absolute; bottom:-4px; left:50%; transform:translateX(-50%);
-    width:82px; height:18px; border-radius:50%; border:2px solid rgba(250,204,21,.6);
-    box-shadow:0 0 18px rgba(250,204,21,.35), inset 0 0 14px rgba(250,204,21,.25);
+  .anode .dot{width:11px; height:11px; border-radius:50%; background:var(--c, #38bdf8); box-shadow:0 0 10px var(--c, #38bdf8); flex:0 0 auto}
+  .anode .botwrap{position:relative; display:none; transform:rotate(var(--rot, 0deg))}
+  body.orb-zoom .anode .botwrap{display:block}
+  body.orb-zoom .anode .dot{display:none}
+  .anode .char{width:82px; height:auto; display:block; overflow:visible; filter:drop-shadow(0 6px 10px rgba(0,0,0,.45))}
+  .anode.boss-node .char{width:112px}
+  .anode .bubble{
+    position:absolute; left:50%; bottom:100%; transform:translate(-50%,-4px) scale(.85);
+    background:rgba(3,10,24,.9); border:1px solid rgba(125,220,255,.5); color:#cffafe;
+    font-size:10px; line-height:1.35; padding:4px 9px; border-radius:10px; white-space:nowrap;
+    opacity:0; transition:.25s; pointer-events:none; z-index:5;
   }
+  .anode .bubble::after{content:""; position:absolute; left:50%; bottom:-5px; transform:translateX(-50%); border:5px solid transparent; border-bottom:0; border-top-color:rgba(125,220,255,.5)}
+  .anode.working .bubble{opacity:1; transform:translate(-50%,-8px) scale(1)}
+  .mouth{transform-box:fill-box; transform-origin:center}
+  .arm-r{transform-box:fill-box; transform-origin:top left}
   .anode .nm{
     font-size:10px; letter-spacing:.14em; font-weight:800; color:#cffafe; white-space:nowrap;
     background:rgba(3,10,24,.6); padding:2px 8px; border-radius:999px;
@@ -115,14 +125,16 @@
   body.orb-zoom .anode{opacity:1}
   body.orb-zoom .anode .nm, body.orb-zoom .anode .st{opacity:1}
   .anode.working{opacity:1}
-  .anode.working .bot{animation:bob .7s ease-in-out infinite}
-  .anode.working .head{box-shadow:0 0 20px var(--c, #38bdf8)}
-  .anode.working .desk{background:var(--c, #38bdf8); box-shadow:0 0 12px var(--c, #38bdf8)}
-  .anode.working .desk::after{content:""; position:absolute; right:5px; top:-3px; width:3px; height:9px; background:#e0fdfa; animation:blink 1s infinite}
+  .anode.working .char{animation:bob .7s ease-in-out infinite}
+  .anode.working .dot{background:#5eead4; box-shadow:0 0 18px rgba(94,234,212,.95); animation:blink 1s infinite}
+  .anode.working .arm-r{animation:wave 1s ease-in-out infinite alternate}
+  .anode.working .mouth{animation:talk .3s ease-in-out infinite alternate}
   @keyframes bob{0%,100%{transform:translateY(0)}50%{transform:translateY(-4px)}}
+  @keyframes wave{from{transform:rotate(0deg)}to{transform:rotate(-7deg)}}
+  @keyframes talk{from{transform:scaleY(.35)}to{transform:scaleY(1.6)}}
   .anode.working .nm{opacity:1; border-color:rgba(94,234,212,.65); color:#99f6e4}
   .anode.working .st{opacity:1; color:#5eead4}
-  .anode.idle .bot{opacity:.45; filter:saturate(.35)}
+  .anode.idle .char{filter:saturate(.5) brightness(.75)}
   .ring{position:absolute; border-radius:50%; pointer-events:none}
   .ring-a{inset:0; border:1px solid rgba(125,220,255,.35); animation:spin 26s linear infinite}
   .ring-a::after{content:""; position:absolute; top:-4px; left:50%; width:8px; height:8px; border-radius:50%; background:var(--accent2); box-shadow:0 0 14px var(--accent2)}
@@ -291,6 +303,7 @@
       <canvas id="brainCanvas" aria-label="Victus brain"></canvas>
       <div class="ring ring-a"></div>
       <div id="agentLayer" aria-label="Agents inside the brain"></div>
+      <div class="holo-table"></div>
       <span class="corner c-tl"></span><span class="corner c-tr"></span><span class="corner c-bl"></span><span class="corner c-br"></span>
     </div>
     <div class="orb-status" id="orbStatus">Ready</div>
@@ -617,7 +630,7 @@ async function planAndRun(instruction) {
   showTyping(false);
   $('orbPanel').classList.remove('thinking');
   if (plan.agent && plan.agent.title) setOrb('working', 'Kaam ho raha hai...');
-  if (plan.agent && plan.agent.name) { setAgentUI(plan.agent.name, true, 'WORKING'); setAgentUI('boss', true, 'WORKING'); }
+  if (plan.agent && plan.agent.name) { setAgentUI(plan.agent.name, true, 'WORKING', String(instruction).slice(0, 30)); setAgentUI('boss', true, 'WORKING'); }
   await runLoop(plan.task_id, instruction, workMsg);
 }
 
@@ -966,21 +979,72 @@ document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeChat(
 })();
 /* ---- agents inside the brain: zoom the orb to see them ---- */
 const AGENTS_UI = [
-  {name: 'boss', label: 'BOSS', x: 50, y: 42, c: '#facc15'},
-  {name: 'coding', label: 'CODING', x: 16, y: 28, c: '#38bdf8'},
-  {name: 'research', label: 'RESEARCH', x: 14, y: 62, c: '#a78bfa'},
-  {name: 'voice', label: 'VOICE', x: 84, y: 28, c: '#5eead4'},
-  {name: 'app', label: 'APP', x: 86, y: 62, c: '#fb923c'},
-  {name: 'media', label: 'MEDIA', x: 50, y: 80, c: '#f472b6'}
+  {name: 'boss', label: 'BOSS', x: 50, y: 34, c: '#facc15', skin: '#e8b98a', hair: '#cbd5e1', pose: 'boss', rot: '0deg'},
+  {name: 'coding', label: 'CODING', x: 15, y: 26, c: '#38bdf8', skin: '#b07a4f', hair: '#1f2937', pose: 'coding', rot: '12deg'},
+  {name: 'research', label: 'RESEARCH', x: 13, y: 56, c: '#a78bfa', skin: '#8d5a3b', hair: '#111827', pose: 'research', rot: '16deg'},
+  {name: 'voice', label: 'VOICE', x: 85, y: 26, c: '#5eead4', skin: '#f1c27d', hair: '#374151', pose: 'voice', rot: '-12deg'},
+  {name: 'app', label: 'APP', x: 87, y: 56, c: '#fb923c', skin: '#c68642', hair: '#0f172a', pose: 'app', rot: '-16deg'},
+  {name: 'media', label: 'MEDIA', x: 50, y: 79, c: '#f472b6', skin: '#e0ac69', hair: '#7c2d12', pose: 'media', rot: '0deg'}
 ];
 const agentEls = {};
-function setAgentUI(name, working, statusLabel) {
+function setAgentUI(name, working, statusLabel, bubbleText) {
   const el = agentEls[name];
   if (!el) return;
   el.classList.toggle('working', !!working);
   el.classList.toggle('idle', !working);
   const st = el.querySelector('.st');
   if (st) st.textContent = statusLabel || (working ? 'WORKING' : 'IDLE');
+  const bub = el.querySelector('.bubble');
+  if (bub && bubbleText) bub.textContent = bubbleText;
+}
+function charSVG(a) {
+  const suit = '#1e293b';
+  let armL = '<path d="M30 48 L18 70" stroke="' + suit + '" stroke-width="7" stroke-linecap="round" fill="none"/><circle cx="16" cy="72" r="4.5" fill="' + a.skin + '"/>';
+  let armR = '<path d="M50 48 L62 70" stroke="' + suit + '" stroke-width="7" stroke-linecap="round" fill="none"/><circle cx="64" cy="72" r="4.5" fill="' + a.skin + '"/>';
+  let extra = '';
+  if (a.pose === 'boss') {
+    armL = '<path d="M30 48 L24 66" stroke="' + suit + '" stroke-width="7" stroke-linecap="round" fill="none"/><circle cx="23" cy="68" r="4.5" fill="' + a.skin + '"/>';
+    armR = '<path d="M50 48 L56 66" stroke="' + suit + '" stroke-width="7" stroke-linecap="round" fill="none"/><circle cx="57" cy="68" r="4.5" fill="' + a.skin + '"/>';
+    extra = '<circle cx="29" cy="45" r="3.5" fill="' + a.c + '"/><circle cx="51" cy="45" r="3.5" fill="' + a.c + '"/>';
+  } else if (a.pose === 'coding') {
+    armL = '<path d="M30 48 L22 62 L31 70" stroke="' + suit + '" stroke-width="7" stroke-linecap="round" fill="none"/><circle cx="32" cy="71" r="4" fill="' + a.skin + '"/>';
+    armR = '<path d="M50 48 L58 62 L49 70" stroke="' + suit + '" stroke-width="7" stroke-linecap="round" fill="none"/><circle cx="48" cy="71" r="4" fill="' + a.skin + '"/>';
+    extra = '<rect x="31" y="63" width="18" height="12" rx="2" fill="#0f172a" stroke="' + a.c + '" stroke-width="1.5"/><rect x="34" y="66" width="12" height="2" fill="' + a.c + '"/>';
+  } else if (a.pose === 'research') {
+    armR = '<path d="M50 48 L63 33" stroke="' + suit + '" stroke-width="7" stroke-linecap="round" fill="none"/><circle cx="65" cy="30" r="4.5" fill="' + a.skin + '"/><path d="M65 30 L71 23" stroke="' + a.skin + '" stroke-width="2.5" stroke-linecap="round"/>';
+  } else if (a.pose === 'voice') {
+    armR = '<path d="M50 48 L59 38" stroke="' + suit + '" stroke-width="7" stroke-linecap="round" fill="none"/><circle cx="60" cy="35" r="4.5" fill="' + a.skin + '"/>';
+    extra = '<path d="M27 22 a13 13 0 0 1 26 0" fill="none" stroke="#0f172a" stroke-width="3"/><rect x="24" y="20" width="6" height="9" rx="3" fill="#0f172a"/><rect x="50" y="20" width="6" height="9" rx="3" fill="#0f172a"/><path d="M53 28 Q48 36 42 35" fill="none" stroke="#0f172a" stroke-width="2"/><circle cx="41" cy="35" r="2" fill="' + a.c + '"/>';
+  } else if (a.pose === 'app') {
+    armR = '<path d="M50 48 L61 54" stroke="' + suit + '" stroke-width="7" stroke-linecap="round" fill="none"/><circle cx="62" cy="55" r="4.5" fill="' + a.skin + '"/>';
+    extra = '<rect x="58" y="40" width="9" height="15" rx="2" fill="#0f172a" stroke="' + a.c + '" stroke-width="1.5"/><rect x="60" y="43" width="5" height="7" fill="' + a.c + '"/>';
+  } else if (a.pose === 'media') {
+    armL = '<path d="M30 48 L34 64" stroke="' + suit + '" stroke-width="7" stroke-linecap="round" fill="none"/><circle cx="35" cy="66" r="4" fill="' + a.skin + '"/>';
+    armR = '<path d="M50 48 L46 64" stroke="' + suit + '" stroke-width="7" stroke-linecap="round" fill="none"/><circle cx="45" cy="66" r="4" fill="' + a.skin + '"/>';
+    extra = '<rect x="32" y="58" width="16" height="11" rx="2" fill="#0f172a" stroke="' + a.c + '" stroke-width="1.5"/><circle cx="40" cy="63.5" r="3.2" fill="none" stroke="' + a.c + '" stroke-width="1.6"/><circle cx="40" cy="63.5" r="1.2" fill="' + a.c + '"/>';
+  }
+  const hairExtra = a.pose === 'research' ? '<circle cx="52" cy="10" r="5" fill="' + a.hair + '"/>'
+    : a.pose === 'media' ? '<ellipse cx="54" cy="24" rx="4" ry="9" fill="' + a.hair + '" transform="rotate(14 54 24)"/>' : '';
+  return '<svg class="char" viewBox="0 0 80 112" aria-hidden="true">'
+    + '<rect x="31" y="76" width="7" height="24" rx="3" fill="#0b1220"/><rect x="43" y="76" width="7" height="24" rx="3" fill="#0b1220"/>'
+    + '<ellipse cx="34" cy="102" rx="6" ry="3" fill="#020617"/><ellipse cx="47" cy="102" rx="6" ry="3" fill="#020617"/>'
+    + '<g class="arm arm-l">' + armL + '</g><g class="arm arm-r">' + armR + '</g>'
+    + '<path d="M28 44 Q40 38 52 44 L55 76 Q40 82 25 76 Z" fill="' + suit + '"/>'
+    + '<path d="M35 42 L45 42 L40 54 Z" fill="#e2e8f0"/>'
+    + '<rect x="39" y="54" width="2.5" height="18" fill="' + a.c + '"/>'
+    + '<circle cx="40" cy="57" r="2.4" fill="' + a.c + '"/>'
+    + extra
+    + '<rect x="36" y="33" width="8" height="7" rx="2" fill="' + a.skin + '"/>'
+    + '<circle cx="27" cy="24" r="3" fill="' + a.skin + '"/><circle cx="53" cy="24" r="3" fill="' + a.skin + '"/>'
+    + '<circle cx="40" cy="22" r="13" fill="' + a.skin + '"/>'
+    + '<path d="M27 21 Q28 8 40 8 Q52 8 53 21 Q46 14 40 15 Q33 14 27 21 Z" fill="' + a.hair + '"/>'
+    + hairExtra
+    + '<path d="M31 20 Q35 18 38 20" stroke="#1f2937" stroke-width="1.6" fill="none" stroke-linecap="round"/>'
+    + '<path d="M42 20 Q45 18 49 20" stroke="#1f2937" stroke-width="1.6" fill="none" stroke-linecap="round"/>'
+    + '<circle cx="35" cy="24" r="1.8" fill="#1f2937"/><circle cx="45" cy="24" r="1.8" fill="#1f2937"/>'
+    + '<path d="M40 25 L39 28" stroke="#b45309" stroke-width="1.2" stroke-linecap="round"/>'
+    + '<path class="mouth" d="M35 30 Q40 33.5 45 30" stroke="#9a3412" stroke-width="1.8" fill="none" stroke-linecap="round"/>'
+    + '</svg>';
 }
 (function buildAgents() {
   const layer = $('agentLayer');
@@ -991,14 +1055,15 @@ function setAgentUI(name, working, statusLabel) {
     node.style.left = a.x + '%';
     node.style.top = a.y + '%';
     node.style.setProperty('--c', a.c);
-    const bot = document.createElement('div'); bot.className = 'bot';
-    const head = document.createElement('span'); head.className = 'head';
-    const bodyEl = document.createElement('span'); bodyEl.className = 'body';
-    const desk = document.createElement('span'); desk.className = 'desk';
-    bot.appendChild(head); bot.appendChild(bodyEl); bot.appendChild(desk);
+    const dot = document.createElement('span'); dot.className = 'dot';
+    const botwrap = document.createElement('div'); botwrap.className = 'botwrap';
+    botwrap.style.setProperty('--rot', a.rot || '0deg');
+    botwrap.innerHTML = charSVG(a);
+    const bub = document.createElement('span'); bub.className = 'bubble'; bub.textContent = '';
+    botwrap.appendChild(bub);
     const nm = document.createElement('span'); nm.className = 'nm'; nm.textContent = a.label;
     const st = document.createElement('span'); st.className = 'st'; st.textContent = 'IDLE';
-    node.appendChild(bot); node.appendChild(nm); node.appendChild(st);
+    node.appendChild(dot); node.appendChild(botwrap); node.appendChild(nm); node.appendChild(st);
     layer.appendChild(node);
     agentEls[a.name] = node;
   });
@@ -1009,16 +1074,16 @@ function setAgentUI(name, working, statusLabel) {
 async function pollAgents() {
   try {
     const d = await api('/tasks', undefined, 15000);
-    const active = {};
+    const active = {}; const activeText = {};
     let anyActive = false;
     ((d && d.tasks) || []).forEach(t => {
       if (t.agent && ['completed', 'failed', 'cancelled'].indexOf(t.status) === -1) {
-        active[t.agent] = t.status; anyActive = true;
+        active[t.agent] = t.status; activeText[t.agent] = t.instruction; anyActive = true;
       }
     });
     AGENTS_UI.forEach(a => {
-      if (a.name === 'boss') setAgentUI('boss', anyActive, anyActive ? 'WORKING' : 'READY');
-      else setAgentUI(a.name, !!active[a.name], active[a.name] ? 'WORKING' : 'IDLE');
+      if (a.name === 'boss') setAgentUI('boss', anyActive, anyActive ? 'WORKING' : 'READY', activeText[Object.keys(activeText)[0]] ? String(activeText[Object.keys(activeText)[0]]).slice(0, 30) : '');
+      else setAgentUI(a.name, !!active[a.name], active[a.name] ? 'WORKING' : 'IDLE', activeText[a.name] ? String(activeText[a.name]).slice(0, 30) : '');
     });
   } catch (e) {}
 }

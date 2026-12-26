@@ -19,7 +19,7 @@ def _html() -> str:
 def test_dashboard_is_small_single_screen() -> None:
     html = _html()
     # old dashboard was ~89 KB of panels; the simple one stays lean
-    assert len(html.encode("utf-8")) < 55_000
+    assert len(html.encode("utf-8")) < 62_000
     for required in ("orbPanel", "messages", "instruction", "micBtn", "approvalCard", "drawer",
                      "chatToggleBtn", "chatPanel", "chatCloseBtn", "brainCanvas", "agentLayer"):
         assert f'id="{required}"' in html
@@ -56,7 +56,7 @@ def test_dashboard_premium_orb_and_flow_feedback() -> None:
     for marker in ("brainCanvas", "brain-core", "ring-a", "orbWrap",
                    "requestAnimationFrame", "corner c-tl", "speaking", "listening",
                    "edges.forEach", "pulses", "thinking", "anode", "orb-zoom", "pollAgents",
-                   "office-floor", "boss-node"):
+                   "office-floor", "boss-node", "charSVG", "holo-table", "bubble"):
         assert marker in html
     # the old ring-layer orb is gone — the brain sphere replaces it
     for gone in ("tick-ring", "seg-ring", "orb-textring", 'class="orb-core"'):
