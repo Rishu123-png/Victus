@@ -38,6 +38,8 @@ def find_config(start: str | Path | None = None) -> Path | None:
     if start:
         candidates.append(Path(start))
     candidates.append(Path("config/models.toml"))
+    # Frozen (.exe) layout: _MEIPASS/config/models.toml via spec datas.
+    candidates.append(Path(__file__).resolve().parents[1] / "config" / "models.toml")
     candidates.append(Path(__file__).resolve().parents[2] / "config" / "models.toml")
     for c in candidates:
         if c.is_file():

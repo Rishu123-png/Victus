@@ -1,0 +1,60 @@
+name: release-exe
+
+# Windows .exe build karke GitHub Release par asset lagata hai.
+# Manual: Actions -> release-exe -> Run workflow (tag default v1.0.0).
+# Packaging files badlein to branch par test-build chal jaye (attach nahi hota).
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag jisme Victus.exe attach karna hai"
+        required: true
+        default: "v1.0.0"
+  push:
+    branches: ["arena/**"]
+    paths: [".github/workflows/release-exe.yml", "victus.spec", "victus_exe_main.py", "build_exe.bat"]
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: install build deps
+        run: python -m pip install -e ".[dev]" pyinstaller keyring
+      - name: build Victus.exe
+        run: python -m PyInstaller --clean --noconfirm victus.spec
+      - name: smoke test exe
+        shell: cmd
+        run: |
+          dist\Victus.exe --help > smoke.txt 2>&1
+          set EC=%ERRORLEVEL%
+          echo EXE_EXIT=%EC%
+          type smoke.txt
+          dir dist\Victus.exe
+          if %EC% neq 0 exit /b %EC%
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: exe-smoke-output
+          path: smoke.txt
+      - name: attach exe to release
+        if: ${{ github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/') }}
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG_INPUT: ${{ inputs.tag }}
+        run: |
+          $tag = $TAG_INPUT
+          if ($env:GITHUB_REF_NAME -like 'v*') { $tag = $env:GITHUB_REF_NAME }
+          gh release upload $tag dist/Victus.exe --clobber
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Victus-exe
+          path: dist/Victus.exe
