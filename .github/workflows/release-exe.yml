@@ -31,12 +31,17 @@ jobs:
       - name: build Victus.exe
         run: python -m PyInstaller --clean --noconfirm victus.spec
       - name: smoke test exe
-        shell: pwsh
+        shell: cmd
         run: |
-          dist/Victus.exe --help > smoke.txt 2>&1
-          if ($LASTEXITCODE -ne 0) { Get-Content smoke.txt; exit 1 }
-          Get-Content smoke.txt | Select-Object -First 5
-          dir dist/Victus.exe
+          dist\Victus.exe --help > smoke.txt 2>&1
+          if %ERRORLEVEL% neq 0 (type smoke.txt & exit /b 1)
+          type smoke.txt
+          dir dist\Victus.exe
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: exe-smoke-output
+          path: smoke.txt
       - name: attach exe to release
         if: ${{ github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/') }}
         shell: pwsh
