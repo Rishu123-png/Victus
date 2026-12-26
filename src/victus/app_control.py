@@ -163,6 +163,8 @@ def validate_action(action: str, args: dict[str, Any] | None = None) -> dict[str
         if abs(amount) > 10000:
             raise ValueError("scroll amount too large")
         args["amount"] = amount
+    if action == "read_screen":
+        args["focus"] = str(args.get("focus") or "")[:120]
     return {"action": action, "args": args}
 
 
@@ -610,7 +612,7 @@ def _xplat_type_text(text: str) -> dict[str, Any]:
     }
 
 
-def _read_screen() -> dict[str, Any]:
+def _read_screen(focus: str = "") -> dict[str, Any]:
     """Screen padho: screenshot + OCR (agar tesseract ho) + khuli windows ki list.
 
     Sirf approval ke baad chalta hai (app.action gate). Headless machine par
@@ -698,19 +700,223 @@ def _read_screen() -> dict[str, Any]:
             "platform": plat,
             "error": "Screen padh nahi paya — is machine par screenshot/window tool nahi mila (headless ho sakta hai). Windows laptop par PowerShell bridge se asal screen padhega; Linux par scrot/ImageMagick/wmctrl install karo.",
         }
-    return {
+    lines = _screen_lines(ocr_text)
+    out: dict[str, Any] = {
         "ok": True,
         "supported": True,
         "action": "read_screen",
         "platform": plat,
         "screenshot_path": out_path if shot_ok else "",
         "screen_text": ocr_text,
+        "screen_lines": lines,
+        "active_window": _active_window_title() or "",
         "windows": windows[:20],
         "note": "OCR text approval ke baad mili hai. OCR tool na ho to windows list hi summary hai.",
     }
+    if focus:
+        out["focus"] = focus
+        out["focus_matches"] = _focus_matches(lines, focus)
+    return out
+
+
+def _window_titles() -> list[str] | None:
+    """Open window titles, ya None agar probe unavailable hai (unknown != fail)."""
+    plat = platform.system()
+    try:
+        if plat == "Windows":
+            r = _run_powershell(
+                "Get-Process | Where-Object {$_.MainWindowTitle} | "
+                "Select-Object -First 40 -ExpandProperty MainWindowTitle"
+            )
+            if not r.get("ok"):
+                return None
+            return [ln.strip() for ln in (r.get("stdout") or "").splitlines() if ln.strip()]
+        if plat == "Darwin":
+            return None
+        if shutil.which("wmctrl"):
+            cp = subprocess.run(
+                ["wmctrl", "-l"], capture_output=True, text=True, timeout=10, check=False
+            )
+            titles: list[str] = []
+            for ln in (cp.stdout or "").splitlines():
+                parts = ln.split(None, 3)
+                if len(parts) == 4 and parts[3].strip():
+                    titles.append(parts[3].strip())
+            return titles
+    except Exception:
+        return None
+    return None
+
+
+def _active_window_title() -> str | None:
+    """Foreground window title (Windows); dusre platform par None (weak probe)."""
+    if platform.system() != "Windows":
+        return None
+    script = r"""
+Add-Type @"
+using System;
+using System.Runtime.InteropServices;
+using System.Text;
+public class U {
+  [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
+  [DllImport("user32.dll")] public static extern int GetWindowText(IntPtr hWnd, StringBuilder text, int count);
+}
+"@
+$h = [U]::GetForegroundWindow(); $sb = New-Object System.Text.StringBuilder 1024; [U]::GetWindowText($h,$sb,$sb.Capacity) | Out-Null; $sb.ToString()
+"""
+    try:
+        r = _run_powershell(script)
+        title = (r.get("stdout") or "").strip()
+        return title or None
+    except Exception:
+        return None
+
+
+def _screen_lines(text: str) -> list[str]:
+    lines = [ln.strip() for ln in (text or "").splitlines() if ln.strip()]
+    return [ln[:160] for ln in lines[:60]]
+
+
+def _focus_matches(lines: list[str], focus: str) -> list[str]:
+    needle = (focus or "").strip().lower()
+    if not needle:
+        return []
+    return [ln for ln in lines if needle in ln.lower()][:20]
+
+
+_VERIFIABLE_ACTIONS = frozenset(
+    {"clipboard_write", "screenshot", "focus_window", "open_app", "open_url"}
+)
+
+
+def _postcondition(
+    action: str,
+    args: dict[str, Any],
+    result: dict[str, Any],
+    pre_titles: list[str] | None,
+) -> dict[str, Any]:
+    """Action ke baad asal asar verify karo — sirf STRONG contrary evidence
+    par fail hota hai; probe unavailable ho to passed=None (unknown), kabhi
+    jhootha fail nahi. Evidence me kabhi user content (clipboard text) nahi
+    jata — sirf lengths/window titles."""
+    unknown: dict[str, Any] = {"checked": False, "passed": None, "evidence": ""}
+    if not result.get("ok"):
+        return unknown
+    try:
+        if action == "clipboard_write":
+            rb = _clipboard_read()
+            if rb.get("ok"):
+                want = str(args.get("text") or "")
+                got = str(rb.get("text") or "")
+                if got == want or got.strip() == want.strip():
+                    return {
+                        "checked": True,
+                        "passed": True,
+                        "evidence": "clipboard readback match",
+                    }
+                return {
+                    "checked": True,
+                    "passed": False,
+                    "evidence": (
+                        f"clipboard readback mismatch (got {len(got)} chars, want {len(want)})"
+                    ),
+                }
+            return unknown
+        if action == "screenshot":
+            path = str(result.get("path") or args.get("path") or "")
+            if not path:
+                return unknown
+            size = os.path.getsize(path) if os.path.exists(path) else 0
+            if size > 0:
+                return {
+                    "checked": True,
+                    "passed": True,
+                    "evidence": f"screenshot file {size} bytes",
+                }
+            return {
+                "checked": True,
+                "passed": False,
+                "evidence": "screenshot file missing/empty",
+            }
+        if action == "focus_window":
+            active = _active_window_title()
+            if active:
+                want = str(args.get("title") or "")
+                return {
+                    "checked": True,
+                    "passed": want.lower() in active.lower(),
+                    "evidence": f"active window: {active[:80]}",
+                }
+            return unknown
+        if action == "open_app":
+            titles = _window_titles()
+            if titles is None:
+                return unknown
+            app = str(args.get("app") or "").lower()
+            target = str(ALLOWED_APPS.get(app, app)).lower()
+            needles = {n for n in (app, target) if n}
+            hit = any(n in t.lower() for t in titles for n in needles)
+            new_window = pre_titles is not None and len(titles) > len(pre_titles)
+            if hit or new_window:
+                return {
+                    "checked": True,
+                    "passed": True,
+                    "evidence": f"window mila (total {len(titles)})",
+                }
+            return {
+                "checked": True,
+                "passed": None,
+                "evidence": (
+                    f"window match nahi mila — app background me ho sakta hai (total {len(titles)})"
+                ),
+            }
+        if action == "open_url":
+            titles = _window_titles()
+            if titles is None:
+                return unknown
+            browsers = ("chrome", "edge", "firefox", "brave", "safari", "opera")
+            hits = [t for t in titles if any(b in t.lower() for b in browsers)]
+            if hits:
+                return {
+                    "checked": True,
+                    "passed": True,
+                    "evidence": f"browser window: {hits[0][:80]}",
+                }
+            return {
+                "checked": True,
+                "passed": None,
+                "evidence": "browser window abhi nahi dikha — launch slow ho sakta hai",
+            }
+    except Exception:
+        return unknown
+    return unknown
 
 
 def perform_action(action: str, args: dict[str, Any] | None = None) -> dict[str, Any]:
+    """Validate + dispatch + postcondition verification (Phase 8).
+
+    "ok" tabhi rehta hai jab asar verify bhi ho jaye (jahan probe strong
+    ho). Strong mismatch par result ok=False — executor isey step.failed
+    banata hai, evidence ke saath. Probe unavailable ho to passed=None
+    (unknown), claim waise ka waisa.
+    """
+    try:
+        spec_args: dict[str, Any] = validate_action(action, args)["args"]
+    except Exception:
+        spec_args = dict(args or {})
+    pre_titles = _window_titles() if action in ("open_app", "focus_window", "open_url") else None
+    result = _dispatch_action(action, args)
+    if isinstance(result, dict) and result.get("ok") and action in _VERIFIABLE_ACTIONS:
+        pc = _postcondition(action, spec_args, result, pre_titles)
+        result["postcondition"] = pc
+        if pc["checked"] and pc["passed"] is False:
+            result["ok"] = False
+            result["postcondition_failed"] = True
+            result["error"] = f"postcondition failed: {pc['evidence']}"
+    return result
+
+
+def _dispatch_action(action: str, args: dict[str, Any] | None = None) -> dict[str, Any]:
     spec = validate_action(action, args)
     action = spec["action"]
     args = spec["args"]
@@ -722,7 +928,7 @@ def perform_action(action: str, args: dict[str, Any] | None = None) -> dict[str,
         return _clipboard_write(str(args.get("text") or ""))
 
     if action == "read_screen":
-        return _read_screen()
+        return _read_screen(str(args.get("focus") or ""))
 
     if not _is_windows():
         if action == "open_app":
