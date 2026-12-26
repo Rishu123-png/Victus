@@ -209,6 +209,18 @@ def cmd_serve(args: argparse.Namespace) -> int:
 
 
 # ---------------------------------------------------------------- dispatch
+def cmd_memory(args: argparse.Namespace) -> int:
+    """Local embeddings backfill / duplicate consolidation for memory."""
+    from .service import VictusService
+
+    svc = VictusService(
+        db_path(), workspace_root=os.environ.get("VICTUS_WORKSPACE_ROOT") or os.getcwd()
+    )
+    out = svc.memory_backfill() if args.action == "backfill" else svc.memory_consolidate()
+    print(out)
+    return 0 if out.get("ok") else 1
+
+
 def cmd_models_status(_args: argparse.Namespace) -> int:
     """Hybrid router: model routes, health, policy aur usage stats."""
     from .service import VictusService
@@ -337,6 +349,9 @@ def main(argv: list[str] | None = None) -> int:
     pm = sub.add_parser("models", help="model routes / hybrid router status")
     pm.add_argument("action", choices=["status"])
     pm.set_defaults(func=cmd_models_status)
+    pmem = sub.add_parser("memory", help="memory embeddings backfill / consolidation")
+    pmem.add_argument("action", choices=["backfill", "consolidate"])
+    pmem.set_defaults(func=cmd_memory)
     pb = sub.add_parser("brain-setup", help="detect/setup local Ollama brain (model + config)")
     pb.add_argument("--model", default=None, help="model name (default qwen3:8b)")
     pb.add_argument(

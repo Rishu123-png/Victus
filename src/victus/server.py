@@ -217,6 +217,8 @@ class Handler(BaseHTTPRequestHandler):
                 return _json(
                     self, 200, {"ok": True, "history": self.svc.list_voice_history(limit=limit)}
                 )
+            if parsed.path == "/skills":
+                return _json(self, 200, self.svc.skills_status())
             if parsed.path == "/memory":
                 q_text = (parse_qs(parsed.query).get("q") or [""])[0]
                 return _json(self, 200, {"items": self.svc.recent_memory(q_text, limit=12)})
@@ -373,6 +375,18 @@ class Handler(BaseHTTPRequestHandler):
         except Exception:
             return _json(self, 400, {"error": "invalid json"})
         try:
+            if parsed.path == "/memory/backfill":
+                return _json(self, 200, self.svc.memory_backfill())
+            if parsed.path == "/memory/consolidate":
+                return _json(self, 200, self.svc.memory_consolidate())
+            if parsed.path == "/skills/enabled":
+                return _json(
+                    self,
+                    200,
+                    self.svc.set_skill_enabled(
+                        str(body.get("name", "")), bool(body.get("enabled", True))
+                    ),
+                )
             if parsed.path == "/plan":
                 return _json(self, 200, self.svc.make_plan(str(body.get("instruction", ""))))
             if parsed.path == "/plan_many":

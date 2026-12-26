@@ -10,6 +10,7 @@ from . import (
     brain_dev,
     knowledge,
     self_brain,
+    skills,
 )
 from .service_base import ServiceBase
 
@@ -26,6 +27,27 @@ class LearningMixin(ServiceBase):
 
     def _brain_store_save(self, store: dict[str, Any]) -> None:
         brain_dev.save_store(self._brain_learning_path(), store)
+
+    def skills_status(self) -> dict[str, Any]:
+        return {"skills": skills.skill_report()}
+
+    def set_skill_enabled(self, name: str, enabled: bool) -> dict[str, Any]:
+        """Skill enable/disable — persisted in brain store, kernel permission
+        declarations validated at load; disabling never widens anything."""
+        ok = skills.set_skill_enabled(name, enabled)
+        if ok:
+            try:
+                store = self._brain_store_load()
+                disabled = {str(x) for x in (store.get("disabled_skills") or [])}
+                if enabled:
+                    disabled.discard(name)
+                else:
+                    disabled.add(name)
+                store["disabled_skills"] = sorted(disabled)
+                self._brain_store_save(store)
+            except Exception:
+                pass
+        return {"ok": ok, "name": name, "enabled": bool(enabled and ok)}
 
     def brain_record_experience(
         self,

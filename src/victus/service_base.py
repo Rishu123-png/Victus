@@ -99,6 +99,18 @@ class ServiceBase:
     def recent_memory(self, query: str = "", limit: int = 5) -> list[dict[str, Any]]:
         raise NotImplementedError
 
+    def memory_backfill(self) -> dict[str, Any]:
+        raise NotImplementedError
+
+    def memory_consolidate(self) -> dict[str, Any]:
+        raise NotImplementedError
+
+    def skills_status(self) -> dict[str, Any]:
+        raise NotImplementedError
+
+    def set_skill_enabled(self, name: str, enabled: bool) -> dict[str, Any]:
+        raise NotImplementedError
+
     def get_profile(self) -> dict[str, Any]:
         raise NotImplementedError
 

@@ -57,3 +57,10 @@ class VictusService(
                 skills.load_plugin_skills(base)
             except Exception:
                 pass
+        # Persisted disabled skills (set_skill_enabled) dobara apply karo.
+        try:
+            _store = self._brain_store_load()
+            for _disabled_name in _store.get("disabled_skills") or []:
+                skills.set_skill_enabled(str(_disabled_name), False)
+        except Exception:
+            pass

@@ -6,8 +6,10 @@ No secrets, no exploit tooling, no tracking/spy capabilities.
 from __future__ import annotations
 
 import re
+from collections.abc import Iterable
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Any
 
 
 @dataclass(frozen=True)
@@ -16,6 +18,62 @@ class Skill:
     description: str
     keywords: tuple[str, ...] = ()
     allowed_capabilities: tuple[str, ...] = ()
+
+
+DISABLED_SKILLS: set[str] = set()
+"""User-disabled skill names (in-memory; service persists + reapplies)."""
+
+
+def validate_capabilities(caps: Iterable[str]) -> tuple[str, ...]:
+    """Keep only kernel-registered capabilities, deduped, order preserved.
+
+    A skill/plugin can never declare authority the kernel does not have:
+    unknown capability strings are dropped here, at declaration time.
+    Lazy planner import avoids a module cycle (planner -> gateway ...).
+    """
+    from .planner import ALLOWED_CAPABILITIES
+
+    out: list[str] = []
+    for cap in caps:
+        c = str(cap)
+        if c in ALLOWED_CAPABILITIES and c not in out:
+            out.append(c)
+    return tuple(out)
+
+
+def unknown_capabilities(caps: Iterable[str]) -> list[str]:
+    from .planner import ALLOWED_CAPABILITIES
+
+    return [str(c) for c in caps if str(c) not in ALLOWED_CAPABILITIES]
+
+
+def set_skill_enabled(name: str, enabled: bool) -> bool:
+    """Enable/disable a skill. Returns False for unknown skill names."""
+    if name not in SKILLS:
+        return False
+    if enabled:
+        DISABLED_SKILLS.discard(name)
+    else:
+        DISABLED_SKILLS.add(name)
+    return True
+
+
+def is_skill_enabled(name: str) -> bool:
+    return name not in DISABLED_SKILLS
+
+
+def skill_report() -> list[dict[str, Any]]:
+    return [
+        {
+            "name": s.name,
+            "description": s.description,
+            "capabilities": list(s.allowed_capabilities),
+            "unknown_capabilities": unknown_capabilities(s.allowed_capabilities),
+            "enabled": s.name not in DISABLED_SKILLS,
+            "plugin": ":" in s.name,
+        }
+        for s in SKILLS.values()
+    ]
 
 
 SKILLS: dict[str, Skill] = {
@@ -180,9 +238,17 @@ def detect_skills(text: str, *, limit: int = 4) -> list[Skill]:
         if score:
             scored.append((score, skill))
     scored.sort(key=lambda x: (-x[0], x[0]))
-    if not scored:
-        return [SKILLS["planning"], SKILLS["software_engineering"]]
-    return [s for _, s in scored[:limit]]
+    picked = [s for _, s in scored[:limit] if s.name not in DISABLED_SKILLS]
+    if picked:
+        return picked
+    fallback = [
+        SKILLS[n]
+        for n in ("planning", "software_engineering")
+        if n in SKILLS and n not in DISABLED_SKILLS
+    ]
+    if fallback:
+        return fallback
+    return [s for s in SKILLS.values() if s.name not in DISABLED_SKILLS][:1]
 
 
 def skill_names(text: str) -> list[str]:
@@ -235,12 +301,16 @@ def load_plugin_skills(directory: str | Path) -> list[str]:
                 if isinstance(item, Skill):
                     name, desc = item.name, item.description
                     kws = [str(k) for k in item.keywords]
-                    caps = [str(c) for c in item.allowed_capabilities]
+                    caps = list(validate_capabilities(str(c) for c in item.allowed_capabilities))
                 elif isinstance(item, dict):
                     name = str(item.get("name") or "")
                     desc = str(item.get("description") or "")
                     kws = [str(k) for k in (item.get("keywords") or [])]
-                    caps = [str(c) for c in (item.get("allowed_capabilities") or [])]
+                    caps = list(
+                        validate_capabilities(
+                            str(c) for c in (item.get("allowed_capabilities") or [])
+                        )
+                    )
                 else:
                     continue
                 if not re.fullmatch(r"[a-z0-9_-]+", name or ""):

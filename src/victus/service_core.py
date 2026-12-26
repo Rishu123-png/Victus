@@ -13,6 +13,7 @@ from . import (
     app_control,
     cognitive,
     commands,
+    embeddings,
     mcp,
     planner,
     reminders,
@@ -562,6 +563,10 @@ class CoreMixin(ServiceBase):
     ) -> None:
         try:
             mem = self.memory()
+            try:
+                vec = embeddings.embed(text)
+            except Exception:
+                vec = None
             mem.observe(
                 id=new_id("obs"),
                 at=now(),
@@ -570,6 +575,7 @@ class CoreMixin(ServiceBase):
                 source=source,
                 trust=trust,
                 task_id=task_id,
+                vec=vec,
             )
         except Exception:
             return
@@ -592,7 +598,11 @@ class CoreMixin(ServiceBase):
         try:
             mem = self.memory()
             if query.strip():
-                hits = mem.search(query, limit=limit)
+                try:
+                    qvec = embeddings.embed(query)
+                except Exception:
+                    qvec = None
+                hits = mem.search(query, query_vec=qvec, limit=limit)
                 return [
                     {"kind": h.kind, "text": h.text, "source": h.source, "score": round(h.score, 4)}
                     for h in hits
@@ -608,6 +618,20 @@ class CoreMixin(ServiceBase):
             ]
         except Exception:
             return []
+
+    def memory_backfill(self) -> dict[str, Any]:
+        """Embed observations/facts jo abhi tak vector-less hain (idempotent)."""
+        try:
+            return {"ok": True, **self.memory().backfill_vectors(embeddings.embed)}
+        except Exception as e:
+            return {"ok": False, "error": str(e)}
+
+    def memory_consolidate(self) -> dict[str, Any]:
+        """Exact-duplicate observations hatao (facts audit trail untouched)."""
+        try:
+            return {"ok": True, **self.memory().consolidate()}
+        except Exception as e:
+            return {"ok": False, "error": str(e)}
 
     def failure_context(
         self, task_id: str, *, extra: dict[str, Any] | None = None
